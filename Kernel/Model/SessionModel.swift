@@ -1,0 +1,292 @@
+import Foundation
+import Observation
+
+/// Eine laufende Session: Lektion, Wiederholung oder Kurs-Einstufung.
+/// Lektionen kommen als Schrittliste aus dem Inhaltspaket; die Logik folgt dem Prototyp
+/// (startSession, initStep, check, next, skipExplore).
+@MainActor
+@Observable
+final class SessionModel {
+    enum Kind { case lesson, review, placement }
+
+    enum Step: Hashable {
+        case check(Question)             // Einstufungsfrage am Anfang der Lektion
+        case offer                       // Angebot aus der Kurs-Einstufung
+        case cardSearch(LessonStep)      // Karten suchen, gemischt oder sortiert
+        case doubling(LessonStep)        // Verdopplungs-Test
+        case name(LessonStep)            // Benennen
+        case topology(LessonStep)        // Netzplan erkunden, optional Gerät antippen
+        case predict(Question)           // Vorhersage, wird nicht geplant
+        case q(atom: String, v: Int, review: Bool, retry: Bool)
+        case cp(Int)                     // Kurs-Einstufung, Frage i
+
+        var isExploreOrPredict: Bool {
+            switch self { case .cardSearch, .doubling, .name, .predict, .topology: return true; default: return false }
+        }
+        var isCheck: Bool { if case .check = self { return true }; return false }
+    }
+
+    let kind: Kind
+    /// Abschnitt und Lektion (bei `lesson`), Abschnitt der Einstufung (bei `placement`)
+    let section: String
+    let lessonIndex: Int
+    unowned let engine: Engine
+    var steps: [Step] = []
+    var i = 0
+
+    // Bewertung: nur der erste Versuch zählt
+    var first: [String: Bool] = [:]
+    var firstOrder: [String] = []
+    var firstInt: [String: Int] = [:]
+    var xp = 0
+    var boost = false
+    var cpResults: [Int: Bool] = [:]
+    let goalBefore: Int
+
+    // Schrittzustand
+    var sel: Int?
+    var checked = false
+    var ok: Bool?
+    var lastGraded: Int?
+    var perm: [Int] = []
+
+    // Spiele
+    var cards: [Int] = []
+    var upUnsorted: [Int] = []
+    var upSorted: [Int: String] = [:]     // higher | lower | hit
+    var found = false
+    var target = 0
+    var lo = 0
+    var hi = 14
+    var flips = 0
+    var count = 8
+    var dn = 15
+    // Netzplan
+    var tapped: Set<String> = []
+    var focusNode: String?
+    var askPick: String?
+    /// Frage zum Netzplan läuft; erst ab hier zählt ein Tipp als Antwort
+    var askStarted = false
+    var presses = 0
+    var lastOpDouble = false
+
+    // Ergebnis
+    var finished = false
+    var streakResult: Engine.StreakResult?
+    var placeRes: [String]?
+
+    init(engine: Engine, kind: Kind, topic: String?, pathId: String?, lesson: Int = 0) {
+        self.engine = engine
+        self.kind = kind
+        self.section = topic ?? "bigo"
+        self.lessonIndex = lesson
+        self.goalBefore = engine.xpToday
+        let C = engine.C
+        switch kind {
+        case .placement:
+            steps = (C.placement[section] ?? []).indices.map { .cp($0) }
+        case .lesson:
+            for (idx, st) in (C.sections[section]?.lessons[safe: lesson]?.steps ?? []).enumerated() {
+                switch st.type {
+                case "check":
+                    guard idx == 0, let q = st.question else { continue }
+                    let pl = engine.placeResult(section, lesson)
+                    if pl == nil { steps.append(.check(q)) } else if pl != "new" { steps.append(.offer) }
+                case "explore.cardSearch": steps.append(.cardSearch(st))
+                case "explore.doubling": steps.append(.doubling(st))
+                case "name": steps.append(.name(st))
+                case "topology" where !(st.nodes ?? []).isEmpty: steps.append(.topology(st))
+                case "predict": if let q = st.question { steps.append(.predict(q)) }
+                case "quiz":
+                    for id in st.atoms ?? [] where !(C.atoms[id]?.qs.isEmpty ?? true) {
+                        steps.append(.q(atom: id, v: engine.variantFor(id), review: false, retry: false))
+                    }
+                default: break   // unbekannter Typ aus neuerem Inhalt: überspringen
+                }
+            }
+        case .review:
+            steps = engine.dueAtoms()
+                .filter { (topic == nil || C.atom($0).topic == topic) && (pathId == nil || C.pathOfAtom($0) == pathId) }
+                .filter { !(C.atoms[$0]?.qs.isEmpty ?? true) }
+                .map { .q(atom: $0, v: engine.variantFor($0), review: true, retry: false) }
+        }
+        initStep()
+        if steps.isEmpty { finish() }
+    }
+
+    var current: Step? { steps[safe: i] }
+    var atEnd: Bool { i >= steps.count }
+    var progress: Double { steps.isEmpty ? 1 : atEnd ? 1 : Double(i) / Double(steps.count) }
+
+    /// Inhalt, mit dem die Session begann; bleibt gültig, auch wenn beim Schließen ein Update übernommen wird
+    let content = Content.shared
+
+    func question(_ st: Step) -> Question? {
+        let C = content
+        switch st {
+        case let .q(atom, v, _, _): return C.atoms[atom]?.qs[safe: v]
+        case let .predict(q), let .check(q): return q
+        case let .cp(i): return C.placement[section]?[safe: i]
+        default: return nil
+        }
+    }
+
+    func initStep() {
+        sel = nil; checked = false; ok = nil; lastGraded = nil
+        guard let st = current else { return }
+        if let q = question(st) {
+            // Einstufungsfrage in fester Reihenfolge, sonst gemischt
+            perm = st.isCheck ? Array(q.options.indices) : Array(q.options.indices).shuffled()
+        }
+        switch st {
+        case let .cardSearch(p):
+            count = p.count ?? 8
+            if p.sorted == true { newSortedGame() }
+            else {
+                target = p.target ?? 37
+                cards = (Self.randDistinct(count - 1, 10, 99, exclude: target) + [target]).shuffled()
+                upUnsorted = []; found = false
+            }
+        case let .doubling(p): dn = p.start ?? 15; presses = 0; lastOpDouble = false
+        case .topology: tapped = []; focusNode = nil; askPick = nil; askStarted = false
+        default: break
+        }
+    }
+
+    /// Höchstzahl Versuche beim Halbieren: ⌈log2(n + 1)⌉
+    var maxTries: Int { Int(ceil(log2(Double(count + 1)))) }
+
+    static func randDistinct(_ k: Int, _ lo: Int, _ hi: Int, exclude: Int? = nil) -> [Int] {
+        var set = Set<Int>()
+        while set.count < k { let v = Int.random(in: lo...hi); if v != exclude { set.insert(v) } }
+        return Array(set)
+    }
+
+    func newSortedGame() {
+        cards = Self.randDistinct(count, 1, 99).sorted()
+        target = cards[Int.random(in: 0..<count)]
+        lo = 0; hi = count - 1; upSorted = [:]; flips = 0; found = false
+    }
+
+    // MARK: Aktionen
+
+    func select(_ idx: Int) {
+        guard !checked, let st = current, question(st) != nil else { return }
+        sel = idx
+    }
+
+    var canCheck: Bool { sel != nil }
+
+    func check() {
+        guard let st = current, let q = question(st) else { return }
+        let right = sel != nil && sel == q.answerIndex
+        checked = true; ok = right; lastGraded = nil
+        if case let .q(atom, v, review, _) = st {
+            if first[atom] == nil {
+                first[atom] = right; firstOrder.append(atom)
+                let d = engine.grade(atom, ok: right, boost: boost, variant: v, review: review)
+                lastGraded = d; firstInt[atom] = d
+                if right { xp += 10; engine.addXP(10) }
+            }
+            if !right {
+                // falsch: kommt in dieser Session in anderer Variante wieder
+                let n = max(1, engine.C.atoms[atom]?.qs.count ?? 1)
+                steps.append(.q(atom: atom, v: (v + 1) % n, review: review, retry: true))
+            }
+        }
+    }
+
+    func unknown() { sel = -1; checked = true; ok = false }
+
+    func cpAnswer(skip: Bool) {
+        guard case let .cp(idx) = current, let q = question(.cp(idx)) else { return }
+        cpResults[idx] = skip ? false : sel == q.answerIndex
+        next()
+    }
+
+    func next() {
+        i += 1
+        if i < steps.count { initStep() } else { finish() }
+    }
+
+    func skipExplore() {
+        boost = true
+        steps = steps.enumerated().filter { $0.offset <= i || !$0.element.isExploreOrPredict }.map(\.element)
+        next()
+    }
+
+    // Spiele
+    func flipUnsorted(_ idx: Int) {
+        guard !found, !upUnsorted.contains(idx) else { return }
+        upUnsorted.append(idx)
+        if cards[idx] == target { found = true }
+    }
+    func flipSorted(_ idx: Int) {
+        guard !found, upSorted[idx] == nil, idx >= lo, idx <= hi else { return }
+        flips += 1
+        let v = cards[idx]
+        if v == target { upSorted[idx] = "hit"; found = true }
+        else if v < target { upSorted[idx] = "higher"; lo = idx + 1 }
+        else { upSorted[idx] = "lower"; hi = idx - 1 }
+    }
+    // Netzplan
+    func topologyExplored(_ p: LessonStep) -> Bool {
+        let withInfo = (p.nodes ?? []).filter { $0.info != nil }.map(\.id)
+        let need = min(p.minTaps ?? withInfo.count, withInfo.count)
+        return tapped.intersection(withInfo).count >= need
+    }
+    /// Wechselt vom Erkunden zur Frage (eigener Knopf, damit auch die letzte Info gelesen werden kann).
+    func startAsk(_ p: LessonStep) {
+        guard p.ask != nil, topologyExplored(p) else { return }
+        askStarted = true; focusNode = nil
+    }
+    /// Phase „erkunden“: Info zeigen. Phase „fragen“: ersten Tipp als Antwort festhalten.
+    func tapNode(_ id: String, in p: LessonStep) {
+        if let ask = p.ask, askStarted {
+            guard askPick == nil else { return }
+            askPick = id
+            focusNode = ask.answer
+            return
+        }
+        tapped.insert(id); focusNode = id
+    }
+
+    func doubleN() { dn = dn * 2 + 1; presses += 1; lastOpDouble = true }
+    func jumpMillion() { dn = (1 << 20) - 1; presses += 1; lastOpDouble = false }
+
+    var exploreReady: Bool {
+        switch current {
+        case .cardSearch: return found
+        case .doubling: return presses > 0
+        case let .topology(p): return topologyExplored(p) && (p.ask == nil || askPick != nil)
+        default: return true
+        }
+    }
+
+    // MARK: Abschluss
+
+    private func finish() {
+        guard !finished else { return }
+        finished = true
+        if kind == .placement {
+            let C = engine.C
+            let cp = C.placement[section] ?? []
+            let res: [String] = (C.sections[section]?.lessons ?? []).indices.map { l in
+                let idx = cp.indices.filter { cp[$0].lesson == l }
+                let okN = idx.filter { cpResults[$0] == true }.count
+                return idx.isEmpty ? "new" : okN == idx.count ? "known" : okN > 0 ? "partial" : "new"
+            }
+            placeRes = res
+            engine.state.place = res
+            // bekannte Lektionen: ihre Atome steigen auf Stufe 3 ein
+            for (l, r) in res.enumerated() where r == "known" { engine.lessonAtoms(section, l).forEach(engine.enterKnown) }
+            engine.save()
+            return
+        }
+        if kind == .lesson {
+            xp += 10; engine.addXP(10)
+            engine.completeLesson(section: section, index: lessonIndex)
+        }
+        streakResult = engine.countStreak()
+    }
+}

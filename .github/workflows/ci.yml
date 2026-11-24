@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  content:
+    name: Inhalte prüfen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Nur das Beispielpaket ist eingecheckt
+        run: |
+          X=$(git ls-files 'Kernel/Resources/Content.bundle/*' content-sources | grep -v '^Kernel/Resources/Content.bundle/sample/' || true)
+          if [ -n "$X" ]; then echo "::error::Private Inhalte gehören nicht ins App-Repo:"; echo "$X"; exit 1; fi
+          test -z "$(git ls-files Kernel/Resources/Content)"
+      - name: Beispielpaket prüfen
+        run: node tools/validate-content.js
+
+  build:
+    name: App bauen
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - name: Build (Simulator, ohne Signatur)
+        run: |
+          set -o pipefail
+          xcodebuild -project Kernel.xcodeproj -scheme Kernel \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build | tail -n 40

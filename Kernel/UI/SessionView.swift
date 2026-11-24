@@ -1,0 +1,670 @@
+import SwiftUI
+
+/// Session-Bildschirm: Lektion, Wiederholung, Einstufung.
+struct SessionView: View {
+    @Environment(Engine.self) private var E
+    @Bindable var S: SessionModel
+
+    var pathColor: Color { E.color(of: S) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            top
+            if S.kind == .lesson, let a = E.C.addonOf(S.section), a.brand != nil {
+                HStack {
+                    BrandMark(addon: a, size: 13, color: pathColor)
+                    Spacer()
+                }
+                .padding(.horizontal, K.gutter).padding(.bottom, 6)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) { content }
+                        .padding(.horizontal, K.gutter)
+                        .padding(.top, 16).padding(.bottom, 24)
+                        .frame(maxWidth: 560, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                        .id("top")
+                }
+                .onChange(of: S.i) { _, _ in proxy.scrollTo("top", anchor: .top) }
+            }
+            foot
+        }
+        .background(K.bg)
+        .sensoryFeedback(.selection, trigger: S.sel)
+    }
+
+    // MARK: Kopf
+
+    var top: some View {
+        let total = S.steps.count, n = min(S.i + 1, total)
+        return HStack(spacing: 14) {
+            Button { E.endSession() } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(K.muted)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Session beenden")
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(K.line)
+                    Capsule().fill(pathColor).frame(width: g.size.width * S.progress)
+                        .animation(.easeOut(duration: 0.3), value: S.progress)
+                }
+            }
+            .frame(height: 3)
+            Text(S.atEnd ? "fertig" : "\(Fmt.pad(n))/\(Fmt.pad(total))").font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+        }
+        .padding(.horizontal, K.gutter).padding(.top, 14).padding(.bottom, 10)
+    }
+
+    // MARK: Inhalt
+
+    @ViewBuilder var content: some View {
+        if S.atEnd {
+            if S.kind == .placement { PlacementResults(S: S) } else { Results(S: S) }
+        } else if let st = S.current {
+            switch st {
+            case .cardSearch(let p), .doubling(let p), .name(let p): ExploreView(S: S, step: p, color: pathColor)
+            case .topology(let p): TopologyView(S: S, step: p, color: pathColor)
+            case .offer: offer
+            default: QuestionBody(S: S, st: st, color: pathColor)
+            }
+        }
+    }
+
+    @ViewBuilder var offer: some View {
+        let known = E.placeResult(S.section, S.lessonIndex) == "known"
+        Tag2(text: "aus deiner einstufung", color: K.muted)
+        H2(known ? "Das kennst du schon" : "Einiges davon kennst du schon")
+        Text(known
+             ? "Laut Einstufung kennst du diese Lektion. Ihre Konzepte sind schon für eine Wiederholung eingeplant. Du kannst sie trotzdem ganz durchgehen oder direkt zu den Abfragen springen."
+             : "Du kannst den Teil zum Ausprobieren überspringen und direkt zu den Abfragen gehen. Richtige Antworten starten dann eine Stufe höher.")
+            .font(.sans(15)).foregroundStyle(K.ink2)
+    }
+
+    // MARK: Fuß
+
+    @ViewBuilder var foot: some View {
+        if S.atEnd {
+            Foot { Button("Zum Pfad") { E.endSession() }.kButton() }
+        } else if let st = S.current {
+            switch st {
+            case let .topology(p) where p.ask != nil && S.topologyExplored(p) && !S.askStarted:
+                Foot { Button("Zur Frage") { withAnimation(.easeOut(duration: 0.15)) { S.startAsk(p) } }.kButton() }
+            case .cardSearch, .doubling, .name, .topology:
+                Foot {
+                    Button(S.exploreReady ? "Weiter" : {
+                        switch st {
+                        case .doubling: return "Erst verdoppeln"
+                        case let .topology(p): return p.ask != nil && S.askStarted ? "Erst das Gerät antippen" : "Erst die Geräte erkunden"
+                        default: return "Erst die Karte finden"
+                        }
+                    }()) { S.next() }
+                        .kButton().disabled(!S.exploreReady)
+                }
+            case .offer:
+                Foot {
+                    HStack(spacing: 10) {
+                        Button("Alles machen") { S.next() }.kButton(.outline)
+                        Button("Zu den Abfragen") { S.skipExplore() }.kButton()
+                    }
+                }
+            case .cp:
+                Foot {
+                    HStack(spacing: 10) {
+                        Button("Weiß ich nicht") { S.cpAnswer(skip: true) }.kButton(.outline)
+                        Button("Weiter") { S.cpAnswer(skip: false) }.kButton().disabled(S.sel == nil)
+                    }
+                }
+            default:
+                questionFoot(st)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func questionFoot(_ st: SessionModel.Step) -> some View {
+        let q = S.question(st)!
+        if !S.checked {
+            Foot {
+                if st.isCheck {
+                    HStack(spacing: 10) {
+                        Button("Weiß ich nicht") { S.unknown() }.kButton(.outline)
+                        Button("Prüfen") { doCheck() }.kButton().disabled(!S.canCheck)
+                    }
+                } else {
+                    Button("Prüfen") { doCheck() }.kButton().disabled(!S.canCheck)
+                }
+            }
+        } else if st.isCheck {
+            if S.ok == true {
+                Foot(kind: .ok) {
+                    Text("✓ richtig · das kennst du schon").font(.mono(14, .semibold)).foregroundStyle(K.ok)
+                    FbText(q.explain + " Du kannst das Entdecken überspringen. Die Abfragen kommen trotzdem, und richtige Antworten starten dann eine Stufe höher.")
+                    HStack(spacing: 10) {
+                        Button("Alles machen") { S.next() }.kButton(.outline)
+                        Button("Überspringen") { S.skipExplore() }.kButton(.ok)
+                    }
+                }
+            } else {
+                Foot(kind: .info) {
+                    Text("kein problem").font(.mono(14, .semibold))
+                    FbText("Genau das baust du in den nächsten Minuten selbst auf. Am Ende kannst du diese Frage beantworten.")
+                    Button("Los geht’s") { S.next() }.kButton()
+                }
+            }
+        } else {
+            let ok = S.ok == true
+            let isQ: Bool = { if case .q = st { return true }; return false }()
+            let retry: Bool = { if case let .q(_, _, _, r) = st { return r }; return false }()
+            let sched: String? = !isQ ? nil : S.lastGraded.map { "→ nächste abfrage in \(Fmt.days($0))" } ?? (retry ? "→ sitzt besser · planung bleibt bei morgen" : nil)
+            Foot(kind: ok ? .ok : .bad) {
+                Text(ok ? "✓ richtig" : "✗ nicht ganz").font(.mono(14, .semibold)).foregroundStyle(ok ? K.ok : K.bad)
+                if !ok { Text(Inline.render("Richtig wäre `\(q.rightText)`")).font(.sans(14)).foregroundStyle(K.ink2) }
+                // Warum gerade die gewählte Antwort nicht passt (Format 2: why an der Option)
+                if !ok, let why = q.why(S.sel), let picked = S.sel.flatMap({ q.options[safe: $0] }) {
+                    Text(Inline.render("`\(picked)`: \(why)")).font(.sans(14)).foregroundStyle(K.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                FbText(q.explain)
+                if !ok && isQ { Text("→ kommt in dieser session nochmal, in anderer form").font(.mono(12)).foregroundStyle(K.muted) }
+                if ok, let sched { Text(sched).font(.mono(12)).foregroundStyle(K.muted) }
+                Button("Weiter") { S.next() }.kButton(ok ? .ok : .bad)
+            }
+        }
+    }
+
+    func doCheck() {
+        S.check()
+        Haptic.result(S.ok == true)
+    }
+}
+
+// MARK: Bausteine
+
+struct H2: View {
+    let t: String
+    var size: CGFloat = 21
+    init(_ t: String, size: CGFloat = 21) { self.t = t; self.size = size }
+    var body: some View {
+        Text(t).font(.sans(size, .semibold)).tracking(-0.3).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct Tag2: View {
+    let text: String
+    var color: Color
+    var body: some View { Text(text).font(.mono(12)).foregroundStyle(color) }
+}
+
+struct FbText: View {
+    let t: String
+    init(_ t: String) { self.t = t }
+    var body: some View { Text(t).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+}
+
+struct Callout: View {
+    let text: AttributedString
+    var body: some View {
+        Text(text).font(.sans(14.5))
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(K.sunk, in: RoundedRectangle(cornerRadius: 10))
+    }
+    /// **fett** am Anfang
+    static func bold(_ b: String, _ rest: String) -> AttributedString {
+        var a = AttributedString(b); a.font = .sans(14.5, .semibold)
+        return a + AttributedString(" " + rest)
+    }
+}
+
+struct Foot<Content: View>: View {
+    enum Kind { case plain, ok, bad, info }
+    var kind: Kind = .plain
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(.horizontal, K.gutter).padding(.top, 14).padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(bg.ignoresSafeArea(edges: .bottom))
+            .overlay(alignment: .top) { Hairline() }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+    var bg: Color {
+        switch kind { case .plain: return K.bg; case .ok: return K.okSoft; case .bad: return K.badSoft; case .info: return K.sunk }
+    }
+}
+
+// MARK: Fragen
+
+struct QuestionBody: View {
+    @Environment(Engine.self) private var E
+    @Bindable var S: SessionModel
+    let st: SessionModel.Step
+    let color: Color
+
+    var body: some View {
+        let q = S.question(st)!
+        tag
+        if st.isCheck {
+            H2("Weißt du das schon?")
+            Text("Wenn ja, überspringst du den Entdecken-Teil und gehst direkt zu den Abfragen.").font(.sans(15)).foregroundStyle(K.ink2)
+        }
+        if let img = q.image {
+            DeviceGlyph(kind: img, color: K.ink, accent: color)
+                .frame(height: 120)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+        }
+        H2(q.prompt, size: st.isCheck ? 18 : 21)
+        if let code = E.C.code(q.codeRef) { CodeBlock(code: code) }
+        switch q.type {
+        case .fill: fill(q)
+        case .choice: options(q)
+        }
+    }
+
+    @ViewBuilder var tag: some View {
+        switch st {
+        case let .cp(i):
+            Tag2(text: "einstufung · frage \(i + 1)/\(S.steps.count) · lektion \(Fmt.pad((S.question(st)?.lesson ?? 0) + 1))", color: K.muted)
+        case .check: Tag2(text: "einstufung · wird nicht bewertet", color: K.muted)
+        case .predict: Tag2(text: "vorhersage", color: color)
+        case let .q(atom, _, review, retry):
+            if retry { Tag2(text: "nochmal · anders gefragt", color: K.bad) }
+            else if review { Tag2(text: "wiederholung · \(E.C.section(E.C.atom(atom).topic).name.lowercased())", color: K.warn) }
+            else { Tag2(text: S.question(st)?.kind == .transfer ? "abfrage · anwenden" : "abfrage", color: color) }
+        default: EmptyView()
+        }
+    }
+
+    func options(_ q: Question) -> some View {
+        VStack(spacing: 8) {
+            ForEach(S.perm, id: \.self) { i in
+                let selected = S.sel == i
+                let right = S.checked && i == q.answerIndex
+                let wrong = S.checked && selected && i != q.answerIndex
+                Button { S.select(i) } label: {
+                    Text(q.options[i])
+                        .font(q.mono ? .mono(14) : .sans(15))
+                        .foregroundStyle(K.ink)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(right ? K.okSoft : wrong ? K.badSoft : K.surface, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(right ? K.ok : wrong ? K.bad : selected ? K.ink : K.line2,
+                                              lineWidth: right || wrong || selected ? 2 : 1)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(!S.checked)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    static func sentence(_ parts: [String], _ blank: String, _ c: Color) -> AttributedString {
+        var b = AttributedString(" \(blank) ")
+        b.font = .mono(17, .medium); b.foregroundColor = c; b.underlineStyle = .single
+        b.underlineColor = UIColor(c)
+        return AttributedString(parts.first ?? "") + b + AttributedString(parts.count > 1 ? parts[1] : "")
+    }
+
+    @ViewBuilder func fill(_ q: Question) -> some View {
+        let parts = (q.sentence ?? "").components(separatedBy: "___")
+        let blank = S.sel.map { q.tokens[$0] } ?? "      "
+        let c: Color = S.checked ? (S.ok == true ? K.ok : K.bad) : K.ink
+        let sentence = Self.sentence(parts, blank, c)
+        Text(sentence).font(.sans(17)).lineSpacing(10)
+        Flow(spacing: 8) {
+            ForEach(S.perm, id: \.self) { i in
+                Button { S.select(i) } label: {
+                    Text(q.tokens[i]).font(.mono(14))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(K.surface, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(K.line2))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(K.ink)
+                .opacity(S.sel == i ? 0 : 1)
+                .allowsHitTesting(!S.checked)
+            }
+        }
+    }
+}
+
+// MARK: Entdecken
+
+struct ExploreView: View {
+    @Bindable var S: SessionModel
+    /// Schritt aus dem Inhaltspaket: Titel, Einleitung und Parameter
+    let step: LessonStep
+    let color: Color
+
+    var body: some View {
+        switch step.type {
+        case "explore.cardSearch": if step.sorted == true { sorted } else { unsorted }
+        case "explore.doubling": double
+        default: names
+        }
+    }
+
+    @ViewBuilder func header(_ tag: String) -> some View {
+        Tag2(text: tag, color: color)
+        if let t = step.title { H2(t) }
+        if let l = step.lead { Text(l).font(.sans(15)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    var cols: Int { S.count <= 8 ? 4 : 5 }
+
+    func card(_ label: String, up: Bool, hit: Bool, out: Bool, hint: String?, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: { Haptic.tap(); action() }) {
+            Color.clear
+            .aspectRatio(3 / 4, contentMode: .fit)
+            .overlay {
+                VStack(spacing: 2) {
+                    Text(label).font(.mono(18, .medium))
+                    if let hint { Text(hint).font(.mono(10.5)).foregroundStyle(K.muted) }
+                }
+                .foregroundStyle(hit ? K.ok : up ? K.ink : K.faint)
+            }
+            .contentShape(Rectangle())
+            .background(up ? K.surface : K.sunk, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(hit ? K.ok : K.line2, lineWidth: hit ? 2 : 1))
+            .opacity(out ? 0.25 : 1)
+            .animation(.easeOut(duration: 0.2), value: out)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!disabled)
+    }
+
+    func gameHead(_ target: Int, _ counter: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("gesucht ").font(.sans(14)).foregroundStyle(K.muted) + Text("\(target)").font(.mono(17, .semibold)).foregroundStyle(K.ink)
+            Spacer()
+            Text(counter).font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+        }
+    }
+
+    @ViewBuilder var unsorted: some View {
+        let n = S.upUnsorted.count, total = S.count, t = S.target
+        header("entdecken")
+        gameHead(t, "\(n) aufgedeckt")
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
+            ForEach(S.cards.indices, id: \.self) { i in
+                let up = S.upUnsorted.contains(i)
+                card(up ? "\(S.cards[i])" : "?", up: up, hit: up && S.cards[i] == t, out: false, hint: nil, disabled: up || S.found) { S.flipUnsorted(i) }
+                    .accessibilityLabel(up ? "\(S.cards[i])" : "verdeckte Karte")
+            }
+        }
+        if S.found {
+            Callout(text: (n == total
+                ? Callout.bold("Alle \(total) aufgedeckt.", "Das ist der schlimmste Fall: Die \(t) lag ganz hinten.")
+                : Callout.bold("Gefunden nach \(n) Karte\(n > 1 ? "n" : "").", "Das war Glück. Im schlimmsten Fall liegt die \(t) ganz hinten, dann brauchst du alle \(total)."))
+                + AttributedString(" Bei gemischten Karten hilft dir keine aufgedeckte Karte bei der nächsten."))
+        }
+    }
+
+    @ViewBuilder var sorted: some View {
+        let f = S.flips, left = S.found ? 1 : S.hi - S.lo + 1, mx = S.maxTries
+        header("entdecken")
+        gameHead(S.target, "\(f) versuch\(f == 1 ? "" : "e") · \(left) möglich")
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
+            ForEach(S.cards.indices, id: \.self) { i in
+                let u = S.upSorted[i]
+                let out = u == nil && (i < S.lo || i > S.hi)
+                card(u != nil ? "\(S.cards[i])" : "?", up: u != nil, hit: u == "hit", out: out && !S.found,
+                     hint: u == "higher" ? "höher ›" : u == "lower" ? "‹ tiefer" : nil,
+                     disabled: u != nil || out || S.found) { S.flipSorted(i) }
+                    .accessibilityLabel(u != nil ? "\(S.cards[i])" : out ? "ausgeschlossen" : "verdeckte Karte")
+            }
+        }
+        if !S.found && f > 0 { Note(text: "Ausgegraute Karten können es nicht mehr sein.") }
+        if S.found {
+            Callout(text: f <= mx
+                ? Callout.bold("Gefunden in \(f) Versuch\(f == 1 ? "" : "en").", "Jeder Versuch schließt etwa die Hälfte der übrigen Karten aus. Wer immer die Mitte nimmt, braucht bei \(S.count) Karten nie mehr als \(mx).")
+                : Callout.bold("Gefunden in \(f) Versuchen.", "Tipp: Nimm immer die Mitte des Bereichs, der noch übrig ist. Dann fällt jedes Mal die Hälfte weg, und \(mx) Versuche reichen immer."))
+            Button("Nochmal mit neuen Karten") { S.newSortedGame() }.kButton(.outline, small: true, full: false)
+        }
+    }
+
+    @ViewBuilder var double: some View {
+        let n = S.dn, lg = Int(log2(Double(n + 1)).rounded()), show = S.lastOpDouble
+        header("entdecken")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("n =").font(.mono(14)).foregroundStyle(K.muted)
+                Text(Fmt.int(n)).font(.mono(26, .medium)).monospacedDigit().contentTransition(.numericText())
+            }
+            dblRow("Gemischt durchsuchen", Fmt.int(n), Fmt.time(Double(n)), show ? "×2" : nil, lin: true)
+            dblRow("Sortiert halbieren", "\(lg)", Fmt.time(Double(lg)), show ? "+1" : nil, lin: false)
+            HStack(spacing: 10) {
+                Button("Verdoppeln") { withAnimation(.snappy) { S.doubleN() } }.kButton(.outline, small: true).disabled(n >= 1 << 30)
+                Button("Auf 1 Million") { withAnimation(.snappy) { S.jumpMillion() } }.kButton(.outline, small: true).disabled(n >= (1 << 20) - 1)
+            }
+        }
+        if S.presses > 0 {
+            if n >= (1 << 20) - 1 {
+                let size = n >= (1 << 30) - 1 ? "einer Milliarde" : "\(Fmt.int(Int((Double(n) / 1e6).rounded()))) Million" + (n >= 2_000_000 ? "en" : "")
+                Callout(text: AttributedString("Bei rund \(size) Karten: ") + Callout.bold(Fmt.time(Double(n)), "gegen")
+                        + Callout.bold(" " + Fmt.time(Double(lg)) + ".", "Je größer n, desto weiter liegen die beiden auseinander."))
+            } else {
+                Callout(text: AttributedString("Gemischt verdoppeln sich die Schritte mit n. Sortiert kommt bei jeder Verdopplung nur ein Schritt dazu."))
+            }
+        }
+        Note(text: "Genau genommen wird aus n jeweils 2n + 1, damit beim Halbieren immer eine Mitte da ist.")
+    }
+
+    func dblRow(_ label: String, _ steps: String, _ time: String, _ delta: String?, lin: Bool) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.sans(14)).foregroundStyle(K.muted)
+                Text(steps).font(.mono(22, .medium)).monospacedDigit().contentTransition(.numericText())
+                Text("\(time) im schlimmsten Fall").font(.mono(11.5)).foregroundStyle(K.faint)
+            }
+            Spacer()
+            if let delta {
+                Text(delta).font(.mono(14, .medium))
+                    .foregroundStyle(lin ? K.bad : K.ok)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(lin ? K.badSoft : K.okSoft, in: RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(K.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(K.line))
+    }
+
+    @ViewBuilder var names: some View {
+        header("benennen")
+        VStack(spacing: 0) {
+            Hairline()
+            ForEach(step.items ?? [], id: \.self) { it in
+                nameCard(it.symbol, it.name, it.desc, image: it.image)
+                Hairline()
+            }
+        }
+        if let note = step.note { Callout(text: AttributedString(note)) }
+    }
+
+    func nameCard(_ o: String, _ name: String, _ desc: String, image: String? = nil) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if let image { DeviceGlyph(kind: image, color: K.ink, accent: color).frame(width: 64, height: 42) }
+                else { Text(o).font(.mono(18, .medium)).foregroundStyle(color).lineLimit(1).fixedSize() }
+            }
+            .frame(width: 100, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.sans(15, .semibold))
+                Text(desc).font(.sans(14)).foregroundStyle(K.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+// MARK: Ergebnisse
+
+struct KPI: View {
+    let value: String, label: String
+    var ok = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.mono(22, .medium)).monospacedDigit().foregroundStyle(ok ? K.ok : K.ink)
+            Text(label).font(.mono(11.5)).foregroundStyle(K.muted)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct KPIRow: View {
+    let items: [KPI]
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, k in
+                if i > 0 { Rectangle().fill(K.line).frame(width: 1) }
+                k
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+    }
+}
+
+struct Results: View {
+    @Environment(Engine.self) private var E
+    let S: SessionModel
+
+    var body: some View {
+        let ids = S.firstOrder
+        let okN = ids.filter { S.first[$0] == true }.count
+        let left = E.dueAtoms().count
+        let x = E.xpToday
+        let goalHit = S.goalBefore < Engine.goal && x >= Engine.goal
+        VStack(alignment: .leading, spacing: 6) {
+            Tag2(text: S.kind == .lesson ? "lektion abgeschlossen" : "wiederholung abgeschlossen", color: E.color(of: S))
+            H2(S.kind == .lesson ? "\(E.C.sections[S.section]?.name ?? "") · \(Fmt.pad(S.lessonIndex + 1)) \(E.C.sections[S.section]?.lessons[safe: S.lessonIndex]?.t ?? "")" : "\(ids.count) Konzept\(ids.count == 1 ? "" : "e") wiederholt", size: 24)
+            Text(okN == ids.count ? "Alles beim ersten Versuch richtig." : "\(okN) von \(ids.count) beim ersten Versuch richtig. Der Rest kommt morgen wieder.")
+                .font(.sans(15)).foregroundStyle(K.muted)
+        }
+        KPIRow(items: [
+            KPI(value: "\(okN)/\(ids.count)", label: "korrekt", ok: true),
+            KPI(value: "+\(S.xp)", label: "xp"),
+            KPI(value: "\(min(x, Engine.goal))/\(Engine.goal)", label: goalHit ? "tagesziel ✓" : "tagesziel", ok: x >= Engine.goal),
+        ])
+        VStack(alignment: .leading, spacing: 10) {
+            Week()
+            streakLine(left: left).font(.mono(12.5))
+        }
+        if !ids.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Label2(text: "planung · nächste abfrage")
+                ForEach(ids, id: \.self) { id in
+                    let ok = S.first[id] == true
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(ok ? "✓" : "✗").font(.mono(12)).foregroundStyle(ok ? K.ok : K.bad).frame(width: 16)
+                        Text(E.C.atom(id).title).font(.sans(14))
+                        Spacer(minLength: 6)
+                        Text("+\(S.firstInt[id] ?? 0) d").font(.mono(12))
+                        Text("s\(E.mem[id].map(E.stage) ?? 1)").font(.mono(12)).foregroundStyle(K.faint)
+                    }
+                    .padding(.vertical, 10)
+                    Hairline()
+                }
+            }
+        }
+        if S.kind == .lesson, let n = E.nextLesson(S.section), let L = E.C.sections[S.section]?.lessons[safe: n] {
+            Note(text: "als nächstes: \(Fmt.pad(n + 1)) · \((L.t ?? "").lowercased()) · \(L.k.components(separatedBy: ":").first ?? "")", mono: true)
+        }
+    }
+
+    @ViewBuilder func streakLine(left: Int) -> some View {
+        switch S.streakResult {
+        case .counted:
+            Text("streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) \(E.state.streak == 1 ? "tag" : "tage")").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute gezählt").foregroundStyle(K.muted)
+        case .already:
+            Text("streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) tage").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute schon gezählt").foregroundStyle(K.muted)
+        default:
+            Text("streak ").foregroundStyle(K.muted) + Text("offen").foregroundStyle(K.warn).fontWeight(.semibold) + Text(" · noch \(left) wiederholung\(left > 1 ? "en" : "") fällig, dann zählt der tag").foregroundStyle(K.muted)
+        }
+    }
+}
+
+struct Week: View {
+    @Environment(Engine.self) private var E
+    var body: some View {
+        let on = Set(E.state.streakHistory)
+        let names = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+        HStack(spacing: 6) {
+            ForEach(-6...0, id: \.self) { off in
+                let d = E.day + off
+                let date = Calendar.current.date(byAdding: .day, value: off, to: .now)!
+                let wd = Calendar.current.component(.weekday, from: date) - 1
+                VStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(on.contains(d) ? K.ok : K.sunk)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(on.contains(d) ? K.ok : K.line))
+                        .overlay(off == 0 ? RoundedRectangle(cornerRadius: 7).stroke(K.ink).padding(-3) : nil)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: 36)
+                    Text(names[wd]).font(.mono(11)).foregroundStyle(off == 0 ? K.ink : K.faint)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Streak: \(E.shownStreak) Tage")
+    }
+}
+
+struct PlacementResults: View {
+    @Environment(Engine.self) private var E
+    let S: SessionModel
+    var body: some View {
+        let r = S.placeRes ?? []
+        let c = { (k: String) in r.filter { $0 == k }.count }
+        let saved = E.C.course.indices.reduce(0) { $0 + (r[safe: $1] == "known" ? E.C.course[$1].min : 0) }
+        VStack(alignment: .leading, spacing: 6) {
+            Tag2(text: "einstufung abgeschlossen", color: E.color(of: S))
+            H2("Dein Einstieg in O-Klassen", size: 24)
+        }
+        KPIRow(items: [KPI(value: "\(c("known"))/8", label: "lektionen bekannt", ok: true), KPI(value: "\(saved) min", label: "lektionszeit gespart")])
+        VStack(spacing: 0) {
+            Hairline()
+            ForEach(E.C.course.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(Fmt.pad(i + 1)).font(.mono(12)).foregroundStyle(K.faint).frame(width: 28, alignment: .leading)
+                    Text(E.C.course[i].t ?? "").font(.sans(14))
+                    Spacer()
+                    switch r[safe: i] {
+                    case "known": Text("bekannt").font(.mono(12)).foregroundStyle(K.ok)
+                    case "partial": Text("kürzer").font(.mono(12)).foregroundStyle(K.warn)
+                    default: Text("neu").font(.mono(12)).foregroundStyle(K.faint)
+                    }
+                }
+                .padding(.vertical, 10)
+                Hairline()
+            }
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            tip("bekannt", "Die Lektion entfällt. Ihre Konzepte steigen auf Stufe 3 ein und kommen in einer Woche als Wiederholung. Sitzen sie dann nicht, fallen sie normal zurück.")
+            tip("kürzer", "Den Teil zum Ausprobieren kannst du überspringen. Die Abfragen bleiben.")
+            tip("neu", "Die ganze Lektion, wie gewohnt.")
+        }
+        Note(text: "Im Prototyp wirkt sich das nur auf Lektion 01 aus. Für die anderen siehst du das Ergebnis auf dem Pfad.")
+    }
+    func tip(_ b: String, _ t: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(b).font(.mono(11.5, .medium)).foregroundStyle(K.muted)
+            Text(t).font(.sans(14)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

@@ -1,0 +1,52 @@
+{
+ "format": 2,
+ "id": "sample",
+ "sample": true,
+ "version": 1,
+ "paths": [
+  {
+   "id": "demo",
+   "name": "Beispielpfad",
+   "short": "Beispiel",
+   "color": "algo",
+   "art": "tree",
+   "desc": "Zeigt, wie ein Lernpfad aufgebaut ist.",
+   "sections": [
+    "demo"
+   ]
+  }
+ ],
+ "sections": [
+  {
+   "id": "demo",
+   "name": "Erste Schritte",
+   "sub": "Beispielinhalt",
+   "level": "Basic",
+   "prereq": [],
+   "art": "tree",
+   "desc": "Zwei kurze Lektionen, die das Inhaltsformat zeigen.",
+   "learn": [
+    "Wie eine Lektion abläuft"
+   ],
+   "lessons": [
+    {
+     "t": "Karten suchen",
+     "k": "entdecken",
+     "min": 3
+    },
+    {
+     "t": "Ein kleines Netz",
+     "k": "entdecken",
+     "min": 3
+    }
+   ]
+  }
+ ],
+ "packs": [
+  {
+   "section": "demo",
+   "file": "demo.json",
+   "version": 1
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120">
+  <!-- IBM Plex Mono SemiBold; das „o“ in „loss“ ist das verlorene Bit -->
+  <g font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="600" font-size="64" fill="#0F1115">
+    <text x="20" y="80">packet l</text>
+    <text x="365.6" y="80">ss</text>
+  </g>
+  <circle cx="346.4" cy="63.5" r="15.5" fill="none" stroke="#4F5BD5" stroke-width="5.5" stroke-dasharray="7 5"/>
+  <rect x="450" y="34" width="20" height="48" fill="#4F5BD5"/>
+</svg>

@@ -1,0 +1,200 @@
+{
+ "section": "demo",
+ "version": 1,
+ "atoms": [
+  {
+   "id": "demo-vergleich",
+   "rev": 1,
+   "status": "draft",
+   "source": "ai",
+   "concept": "Wer Karten der Reihe nach umdreht, vergleicht im schlimmsten Fall jede einzelne.",
+   "title": "Linear suchen",
+   "requires": [],
+   "variants": [
+    {
+     "id": "a",
+     "kind": "recall",
+     "type": "choice",
+     "prompt": "Du drehst 8 Karten der Reihe nach um. Wie viele musst du im schlimmsten Fall ansehen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "alle 8",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "4",
+       "why": "Die Hälfte reicht nur im Mittel."
+      },
+      {
+       "id": "c",
+       "text": "1",
+       "why": "Das ist der beste Fall."
+      }
+     ],
+     "explain": "Liegt die gesuchte Karte ganz hinten, hast du alle 8 umgedreht."
+    },
+    {
+     "id": "b",
+     "kind": "transfer",
+     "type": "choice",
+     "prompt": "Aus 8 Karten werden 16. Was passiert mit dem schlimmsten Fall?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Er verdoppelt sich",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "Er bleibt gleich",
+       "why": "Es kommen Karten dazu, die du ansehen musst."
+      }
+     ],
+     "explain": "Doppelt so viele Karten, doppelt so viele Vergleiche."
+    }
+   ]
+  },
+  {
+   "id": "demo-router",
+   "rev": 1,
+   "status": "draft",
+   "source": "ai",
+   "concept": "Der Router verbindet das eigene Netz mit anderen Netzen, etwa mit dem Internet.",
+   "title": "Was der Router tut",
+   "requires": [],
+   "variants": [
+    {
+     "id": "a",
+     "kind": "recall",
+     "type": "choice",
+     "prompt": "Welches Gerät verbindet dein Heimnetz mit dem Internet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "der Router",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "der Switch",
+       "why": "Ein Switch verbindet Geräte innerhalb eines Netzes."
+      }
+     ],
+     "explain": "Der Router leitet Daten zwischen deinem Netz und anderen Netzen weiter.",
+     "image": "router"
+    },
+    {
+     "id": "b",
+     "kind": "transfer",
+     "type": "choice",
+     "prompt": "Zwei Laptops im selben Netz sehen sich, aber keine Webseite lädt. Wo schaust du zuerst?",
+     "options": [
+      {
+       "id": "a",
+       "text": "am Router",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "an den Laptops",
+       "why": "Sie erreichen sich gegenseitig, also funktionieren sie im eigenen Netz."
+      }
+     ],
+     "explain": "Innerhalb des Netzes klappt alles. Der Weg nach draußen führt über den Router."
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "index": 0,
+   "steps": [
+    {
+     "type": "explore.cardSearch",
+     "title": "Finde die 37",
+     "lead": "Dreh die Karten der Reihe nach um. Im schlimmsten Fall liegt die gesuchte ganz hinten.",
+     "count": 8,
+     "target": 37
+    },
+    {
+     "type": "quiz",
+     "atoms": [
+      "demo-vergleich"
+     ]
+    }
+   ]
+  },
+  {
+   "index": 1,
+   "steps": [
+    {
+     "type": "topology",
+     "title": "Ein kleines Netz",
+     "lead": "Tippe die Geräte an.",
+     "nodes": [
+      {
+       "id": "net",
+       "kind": "internet",
+       "label": "Internet",
+       "x": 0.5,
+       "y": 0.05,
+       "info": "Viele verbundene Netze."
+      },
+      {
+       "id": "r",
+       "kind": "router",
+       "label": "Router",
+       "x": 0.5,
+       "y": 0.4,
+       "info": "Verbindet das eigene Netz mit dem Internet. Fällt er aus, kommst du nicht mehr nach draußen."
+      },
+      {
+       "id": "a",
+       "kind": "laptop",
+       "label": "Laptop A",
+       "x": 0.2,
+       "y": 0.85,
+       "info": "Ein Gerät im eigenen Netz."
+      },
+      {
+       "id": "b",
+       "kind": "laptop",
+       "label": "Laptop B",
+       "x": 0.8,
+       "y": 0.85,
+       "info": "Noch ein Gerät im eigenen Netz. Auch ohne Internet können A und B miteinander sprechen."
+      }
+     ],
+     "links": [
+      {
+       "a": "net",
+       "b": "r"
+      },
+      {
+       "a": "r",
+       "b": "a",
+       "style": "wifi"
+      },
+      {
+       "a": "r",
+       "b": "b"
+      }
+     ],
+     "ask": {
+      "prompt": "Welches Gerät verbindet das Netz mit dem Internet?",
+      "answer": "r",
+      "explain": "Der Router leitet Daten zwischen den Netzen weiter."
+     }
+    },
+    {
+     "type": "quiz",
+     "atoms": [
+      "demo-router"
+     ]
+    }
+   ]
+  }
+ ]
+}

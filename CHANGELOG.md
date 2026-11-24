@@ -1,0 +1,56 @@
+# Changelog
+
+Alle nennenswerten Änderungen an der App. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
+Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
+
+## [Unveröffentlicht]
+
+## [0.4.0] – 2026-11-24
+
+### Hinzugefügt
+- Inhalte kommen aus mehreren Paketquellen (Kernkurse, Add-ons), jede mit eigener Version und eigenem Download. Passt eine Quelle nicht, fällt nur sie weg; die Einstellungen nennen den Grund.
+- Beispielinhalt, der erscheint, wenn keine anderen Inhalte da sind.
+- `tools/sync-content.sh` übernimmt private Inhalte ins App-Bundle, ohne dass sie ins Repo gelangen.
+
+### Geändert
+- Die eigentlichen Kurse liegen nicht mehr im App-Repo.
+
+### Behoben
+- Absturz, wenn ein Inhalts-Update geöffnete Pfade oder Abschnitte entfernt.
+
+## [0.3.0] – 2026-11-24
+
+### Hinzugefügt
+- Geräte-Piktogramme für Netzwerk-Lektionen (Router, Switch, Patchfeld, Access Point, TI-Konnektor, Kartenterminal und mehr).
+- Fragen können ein Geräte-Bild zeigen (`image`), Namenskarten ebenfalls.
+- Neuer Lektionsschritt `topology`: Netzplan erkunden und das passende Gerät antippen.
+- `minApp` im Manifest: Inhalte, die eine neuere App brauchen, werden nicht geladen.
+- Add-ons: Branchen- oder Firmenwissen ergänzt bestehende Lernpfade um eigene Abschnitte. Einschalten in den Einstellungen, Abzeichen mit Herausgeber im Pfad.
+- Add-ons können die Marke ihres Herausgebers zeigen (Farbe, Schriftzug, optional Logo).
+- Gerätebilder für Radiologie: CT, MRT, Röntgen, Chipkarte, Befundplatz.
+
+### Geändert
+- Jeder Abschnitt mit spielbaren Lektionen lässt sich starten, nicht mehr nur O-Klassen. Die Einstufung erscheint nur, wo es eine gibt.
+- Session-Farben folgen dem Lernpfad des Abschnitts.
+- „Eine Lektion pro Tag“ gilt jetzt auch im Tab „Kurse“, nicht nur auf „Heute“. Gelernte Lektionen lassen sich jederzeit üben.
+
+## [0.2.0] – 2026-11-24
+
+### Geändert
+- Lernpfade als Kachelraster mit Illustration, Umfang, Fortschritt und „weiter“-Hinweis.
+- Inhaltsformat 2 für Atome: Kernaussage, Status und Herkunft, Abhängigkeiten, Varianten mit stabiler ID und Art, Optionen mit ID (siehe `docs/inhaltsformat.md`).
+- Bei falscher Antwort erklärt die App, warum gerade die gewählte Option nicht passt (sofern hinterlegt).
+- Transfer-Fragen sind als „abfrage · anwenden“ markiert.
+- Datenmodell Schema 2: Antworten speichern die Varianten-ID. Leichte Migration aus Schema 1.
+
+## [0.1.0] – 2026-11-23
+
+### Hinzugefügt
+- Native iOS-App in SwiftUI (iOS 17+), Vorlage ist HTML-Prototyp v9.
+- Tabs Heute (Git-Graph mit einem Branch pro Lernpfad), Kurse, Gedächtnis (Vergessenskurve, Aktivitätsraster) und Einstellungen.
+- Spielbar: O-Klassen Lektion 01 und die Kurs-Einstufung mit 12 Fragen.
+- Scheduler R = 0.9^(t/S) mit sechs Stufen. Bewertet wird nur der erste Versuch, falsche Antworten kommen in anderer Variante wieder.
+- Lernstand als Event-Log in SwiftData, Sync über CloudKit, versioniertes Schema (`SchemaV1`).
+- Inhalte als versionierte Pakete mit Manifest, Prüfskript und Download mit Prüfsummen.
+- Name „Packet Loss“, Bitstream-Logo, Wortmarke, IBM Plex Sans und Mono.
+- Debug-Menü mit „Tag vorspulen“ und „Zurücksetzen“.
