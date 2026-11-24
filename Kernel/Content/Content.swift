@@ -288,7 +288,11 @@ struct ContentSource {
 /// und Download. Eine Quelle, die nicht zu den übrigen passt, fällt als Ganzes weg, statt die App zu gefährden.
 /// `reload()` tauscht den Inhalt nach einem Download aus.
 final class Content {
-    private(set) static var shared = Content.load()
+    private(set) static var shared: Content = {
+        // Vor dem ersten Lesen einen unterbrochenen Tausch zurücknehmen
+        _ = try? DownloadSwap.standard.recover()
+        return load()
+    }()
 
     /// Geladene Quellen in der Reihenfolge, in der sie zusammengesetzt wurden
     struct SourceInfo: Hashable, Identifiable {
@@ -432,7 +436,8 @@ final class Content {
     }
 
     func source(_ id: String) -> SourceInfo? { sources.first { $0.id == id } }
-    var hasDownloads: Bool { sources.contains { $0.origin == .download } }
+    /// Auch abgelehnte Downloads, damit sie sich entfernen lassen
+    var hasDownloads: Bool { sources.contains { $0.origin == .download } || skipped.values.contains { $0[.download] != nil } }
 
     var sample: CodeByLang { code["SAMPLE"] ?? [:] }
     /// Lektionen von O-Klassen (für Texte, die sich darauf beziehen)

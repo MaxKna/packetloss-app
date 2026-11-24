@@ -9,7 +9,7 @@ import Observation
 /// 2. Pakete laden, die sich geändert haben (Version oder sha256). Unveränderte werden kopiert.
 /// 3. Jedes Paket gegen sha256 und Größe prüfen und probeweise dekodieren.
 /// 4. Alle neuen Stände in einen Staging-Ordner schreiben und zusammen mit dem Rest probeweise laden,
-///    erst dann je Quelle den Ordner atomar gegen den alten tauschen.
+///    erst dann die Ordner aller Quellen gegen die alten tauschen, ganz oder gar nicht (`DownloadSwap`).
 /// Schlägt ein Schritt fehl, bleibt der bisherige Inhalt unverändert.
 ///
 /// sha256 belegt nur, dass die Pakete zum Manifest passen, nicht wer es geschrieben hat. Die Herkunft sichert bisher
@@ -70,6 +70,9 @@ final class ContentUpdater {
     private func run(_ baseURL: URL, _ onInstalled: () -> Void) async {
         status = .checking
         let fm = FileManager.default
+        // Ließ sich ein früherer Tausch nicht zurücknehmen, zuerst das nachholen
+        do { if try DownloadSwap.standard.recover() { onInstalled() } }
+        catch { status = .failed("Inhalte konnten nicht gespeichert werden"); return }
         let staging = Self.stagingRoot.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: staging) }
         var staged: [Staged] = [], installed: [String] = [], problems: [String] = [], reached = 0
@@ -99,12 +102,14 @@ final class ContentUpdater {
         // Zuerst alle zusammen, damit Abschnitte zwischen Quellen umziehen können; sonst einzeln, was passt
         do {
             installed = try install(staged)
-        } catch {
+        } catch is UpdateError {
             for s in staged {
                 do { installed += try install([s]) }
                 catch let e as UpdateError { problems.append("\(s.id): \(e.message)") }
                 catch { problems.append("\(s.id): Inhalte konnten nicht gespeichert werden") }
             }
+        } catch {
+            problems.append("Inhalte konnten nicht gespeichert werden")
         }
         if reached > 0 {
             lastCheck = Date()
@@ -131,13 +136,7 @@ final class ContentUpdater {
         for old in before.sources where !old.isSample && !new.contains(where: { $0.id == old.id }) {
             guard let s = probe.source(old.id), s.version >= old.version else { throw UpdateError("passt nicht zu \(old.id)") }
         }
-        let fm = FileManager.default
-        try fm.createDirectory(at: Content.downloadDir, withIntermediateDirectories: true)
-        for n in new {
-            let target = Content.downloadDir.appendingPathComponent(n.id)
-            if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: n.dir) }
-            else { try fm.moveItem(at: n.dir, to: target) }
-        }
+        try DownloadSwap.standard.swap(new.map { ($0.id, $0.dir) })
         return new.map { "\($0.id) v\($0.version)" }
     }
 
@@ -167,6 +166,9 @@ final class ContentUpdater {
         let target = Content.downloadDir.appendingPathComponent(id)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         guard manifest.packs.count <= Fetch.maxPacks else { throw UpdateError("zu viele Pakete") }
+        // Einzelne Größen prüft die Schleife unten; hier nur gedeckelt, damit die Summe nicht überläuft
+        let total = manifest.packs.reduce(0) { $0 + min(max($1.bytes ?? 0, 0), Fetch.maxPack) }
+        guard total <= Fetch.maxTotal else { throw UpdateError("Inhalt ist zu groß") }
 
         let previous = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: target.appendingPathComponent("manifest.json")))
         for ref in manifest.packs {
@@ -192,6 +194,8 @@ final class ContentUpdater {
     /// Entfernt heruntergeladene Inhalte; die App nutzt dann wieder das Bundle. Bricht einen laufenden Download vorher ab.
     func removeDownloads() async {
         if let t = running { t.cancel(); await t.value }
+        // Sicherungen zuerst, sonst kämen sie beim nächsten Start zurück
+        try? FileManager.default.removeItem(at: DownloadSwap.standard.backup)
         try? FileManager.default.removeItem(at: Content.downloadDir)
         status = .idle
     }
@@ -204,15 +208,75 @@ final class ContentUpdater {
     struct UpdateError: Error { let message: String; init(_ m: String) { message = m } }
 }
 
+/// Tauscht Ordner unter `root` ganz oder gar nicht. Bis alle neuen Stände liegen, bleiben die alten in `backup`
+/// (gleiches Volume, außerhalb von `root`). Existiert `backup` beim Start noch, wurde der Tausch unterbrochen
+/// und wird zurückgenommen.
+struct DownloadSwap {
+    let root: URL, backup: URL
+
+    static let standard = DownloadSwap(root: Content.downloadDir,
+                                       backup: Content.downloadDir.deletingLastPathComponent().appendingPathComponent("Content.backup"))
+
+    /// Vermerk in `backup`: Dieses Ziel gab es vorher nicht.
+    private static let newSuffix = ".new"
+
+    func swap(_ new: [(id: String, dir: URL)]) throws {
+        guard !new.isEmpty else { return }
+        let fm = FileManager.default
+        // Ein nicht zurückgenommener Tausch darf seine Sicherung nicht verlieren
+        guard !fm.fileExists(atPath: backup.path) else { throw CocoaError(.fileWriteFileExists) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        // Neben den neuen Ständen im Staging-Ordner, den der Updater beim Start leert
+        let trash = new[0].dir.deletingLastPathComponent().appendingPathComponent(".old-" + UUID().uuidString)
+        do {
+            try fm.createDirectory(at: backup, withIntermediateDirectories: false)
+            for n in new {
+                let target = root.appendingPathComponent(n.id), saved = backup.appendingPathComponent(n.id)
+                if fm.fileExists(atPath: target.path) { try fm.moveItem(at: target, to: saved) }
+                else { try fm.createDirectory(at: backup.appendingPathComponent(n.id + Self.newSuffix), withIntermediateDirectories: false) }
+                try fm.moveItem(at: n.dir, to: target)
+            }
+            // Erst mit diesem Umbenennen gilt der Tausch
+            try fm.moveItem(at: backup, to: trash)
+        } catch {
+            _ = try? recover()   // gelingt das nicht, bleibt die Sicherung für den nächsten Versuch
+            throw error
+        }
+        try? fm.removeItem(at: trash)
+    }
+
+    /// Nimmt einen unterbrochenen Tausch zurück, sonst ohne Wirkung. Wahr, wenn es etwas zurückzunehmen gab.
+    @discardableResult
+    func recover() throws -> Bool {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: backup.path) else { return false }
+        var failure: Error?
+        for name in try fm.contentsOfDirectory(atPath: backup.path) {
+            let saved = backup.appendingPathComponent(name), isNew = name.hasSuffix(Self.newSuffix)
+            let target = root.appendingPathComponent(isNew ? String(name.dropLast(Self.newSuffix.count)) : name)
+            do {
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                if isNew { try fm.removeItem(at: saved) } else { try fm.moveItem(at: saved, to: target) }
+            } catch { failure = error }
+        }
+        if let failure { throw failure }
+        try fm.removeItem(at: backup)
+        return true
+    }
+}
+
 /// Abruf mit Größenlimit. Außerhalb von Debug nur https, Weiterleitungen nur auf denselben Host oder auf
 /// Hosts aus `ContentRedirectHosts` (Info.plist).
 private enum Fetch {
     static let maxManifest = 2_000_000, maxPack = 5_000_000, maxPacks = 500
+    /// Summe der Pakete einer Quelle
+    static let maxTotal = 100_000_000
 
     static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForResource = 300   // je Datei, reicht für maxPack auch bei schwachem Netz
         return URLSession(configuration: c, delegate: RedirectGuard(), delegateQueue: nil)
     }()
 
