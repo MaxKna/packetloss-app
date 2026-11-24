@@ -1,4 +1,4 @@
-// Baut ein veröffentlichbares Inhaltspaket nach dist/content.
+// Baut ein veröffentlichbares Inhaltspaket, ohne Zielangabe nach dist/content/<id der Quelle>.
 // - prüft die Inhalte mit validate-content.js
 // - schreibt sha256 und Größe jedes Pakets ins Manifest (die App prüft beides beim Download)
 // - verlangt eine höhere Manifest-Version als die bisher veröffentlichte
@@ -11,7 +11,6 @@ const root = path.join(__dirname, '..');
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const baseline = process.argv.includes('--baseline');
 const src = path.resolve(args[0] || require('./content-dir.js')(root));
-const out = path.resolve(args[1] || path.join(root, 'dist/content'));
 // Exit-Codes: 1 = Inhalte fehlerhaft oder IDs verschwunden, 2 = nur die Version ist nicht erhöht
 const fail = (msg, code = 1) => { console.error('fehler  ' + msg); process.exit(code); };
 
@@ -22,6 +21,8 @@ if (!baseline) {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
 if (manifest.sample === true) fail('Beispielpakete werden nicht veröffentlicht');
+if (!args[1] && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(manifest.id || '')) fail('Ohne Ziel braucht das Manifest eine gültige id');
+const out = path.resolve(args[1] || path.join(root, 'dist/content', manifest.id));
 const atomIds = dir => {
   const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const ids = new Set(), variants = new Set();

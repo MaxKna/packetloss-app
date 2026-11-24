@@ -22,6 +22,7 @@ if (cmd === 'show') {
 }
 if (cmd !== 'bump') { console.error('Aufruf: node tools/content-version.js show | bump'); process.exit(1); }
 
+if (manifest.sample === true) { console.error('Beispielpakete haben keine Releases; ihre Version bei Bedarf von Hand erhöhen.'); process.exit(1); }
 if (git('branch', '--show-current') === 'main') { console.error('Nicht auf main: erst einen Branch anlegen (git switch -c content/…).'); process.exit(1); }
 // Höchstes vergebenes Tag, auch wenn es nur auf main liegt (der Branch kann dahinter sein)
 try { git('fetch', '-q', '--tags', 'origin'); } catch { console.error('Hinweis: Tags konnten nicht geholt werden, prüfe lokal.'); }

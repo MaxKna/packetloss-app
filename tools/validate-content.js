@@ -49,6 +49,11 @@ for (const s of manifest.sections) {
   if (depSections.has(s.id)) err('manifest', `Abschnitt ${s.id} gibt es schon in einer anderen Quelle`);
   for (const p of s.prereq || []) if (!sections[p] && !depSections.has(p)) err(`section ${s.id}`, `Voraussetzung fehlt: ${p}`);
 }
+const seenPaths = new Set();
+for (const p of manifest.paths) {
+  if (seenPaths.has(p.id)) err('manifest', `Pfad doppelt: ${p.id}`);
+  seenPaths.add(p.id);
+}
 for (const p of manifest.paths) for (const s of p.sections) if (!sections[s]) err(`path ${p.id}`, `Abschnitt fehlt: ${s}`);
 
 function checkQuestion(where, q, needsExplain = true) {
@@ -171,6 +176,9 @@ for (const a of manifest.addons || []) {
     if (!/^[0-9A-Fa-f]{6}$/.test(a.brand[k] || '')) err(w, `brand.${k} muss ein Hexwert ohne Raute sein`);
   const P = corePaths.get(a.path);
   if (!P) { err(w, `Pfad ${a.path} fehlt`); continue; }
+  // Die App lädt erst Quellen mit Lernpfaden, dann reine Add-ons, jeweils nach id
+  const owner = manifest.paths.some(p => p.id === a.path) ? null : deps.find(d => d.paths && d.paths[a.path]);
+  if (owner && manifest.paths.length && owner.id > manifest.id) err(w, `Pfad ${a.path} kommt aus ${owner.id}, das die App erst nach ${manifest.id} lädt`);
   for (const pl of a.sections || []) {
     if (!sections[pl.id]) err(w, `Abschnitt ${pl.id} fehlt in manifest.sections`);
     if (addonSections.has(pl.id)) err(w, `Abschnitt ${pl.id} gehört zu mehreren Add-ons`);
