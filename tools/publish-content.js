@@ -23,6 +23,13 @@ const manifest = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'ut
 if (manifest.sample === true) fail('Beispielpakete werden nicht veröffentlicht');
 if (!args[1] && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(manifest.id || '')) fail('Ohne Ziel braucht das Manifest eine gültige id');
 const out = path.resolve(args[1] || path.join(root, 'dist/content', manifest.id));
+// Bis App 0.3 lag der veröffentlichte Stand flach in dist/content. Ohne ihn fehlte die Vergleichsbasis.
+const flat = path.join(root, 'dist/content/manifest.json');
+if (!args[1] && fs.existsSync(flat)) {
+  let flatId;
+  try { flatId = JSON.parse(fs.readFileSync(flat, 'utf8')).id; } catch { fail('dist/content/manifest.json ist nicht lesbar'); }
+  if (flatId === manifest.id) fail(`In dist/content liegt noch ein flacher Stand von ${manifest.id}. Nach dist/content/${manifest.id} verschieben, dann erneut aufrufen.`);
+}
 const atomIds = dir => {
   const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const ids = new Set(), variants = new Set();
