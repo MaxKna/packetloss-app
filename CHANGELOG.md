@@ -5,15 +5,6 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
-### Geändert
-- Inhalts-Downloads sind je Quelle in der Gesamtgröße und je Datei in der Dauer begrenzt.
-
-### Behoben
-- Scheitert die Übernahme mehrerer Quellen, bleiben alle auf dem alten Stand.
-- Nicht ladbare Downloads lassen sich in den Einstellungen entfernen.
-- `tools/sync-content.sh` behält bei Fehlern den alten Stand und prüft Dateinamen und Version.
-- `tools/publish-content.js` bricht ab, wenn in `dist/content` noch ein flacher Stand derselben Quelle liegt.
-
 ## [0.4.0] – 2026-11-24
 
 ### Hinzugefügt
@@ -23,9 +14,14 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ### Geändert
 - Die eigentlichen Kurse liegen nicht mehr im App-Repo.
+- Inhalts-Downloads sind je Quelle in der Gesamtgröße und je Datei in der Dauer begrenzt.
 
 ### Behoben
 - Absturz, wenn ein Inhalts-Update geöffnete Pfade oder Abschnitte entfernt.
+- Scheitert die Übernahme mehrerer Quellen, bleiben alle auf dem alten Stand.
+- Nicht ladbare Downloads lassen sich in den Einstellungen entfernen.
+- `tools/sync-content.sh` behält bei Fehlern den alten Stand und prüft Dateinamen und Version.
+- `tools/publish-content.js` bricht ab, wenn in `dist/content` noch ein flacher Stand derselben Quelle liegt.
 
 ## [0.3.0] – 2026-11-24
 
