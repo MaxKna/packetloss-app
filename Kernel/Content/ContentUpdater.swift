@@ -12,8 +12,9 @@ import Observation
 ///    erst dann die Ordner aller Quellen gegen die alten tauschen, ganz oder gar nicht (`DownloadSwap`).
 /// Schlägt ein Schritt fehl, bleibt der bisherige Inhalt unverändert.
 ///
-/// sha256 belegt nur, dass die Pakete zum Manifest passen, nicht wer es geschrieben hat. Die Herkunft sichert bisher
-/// allein https. Vor einem öffentlichen Inhalts-Host braucht das Manifest eine Signatur (siehe README).
+/// sha256 belegt nur, dass die Pakete zum Manifest passen. Wer das Manifest geschrieben hat, belegt die Signatur
+/// `manifest.json.sig` (Ed25519 über die Bytes von `manifest.json`) gegen `ContentSigningKey` aus der Info.plist.
+/// Außerhalb von Debug lädt die App ohne Schlüssel gar nichts.
 @MainActor
 @Observable
 final class ContentUpdater {
@@ -60,6 +61,7 @@ final class ContentUpdater {
     func check(onInstalled: @escaping () -> Void) async {
         guard let baseURL else { status = .notConfigured; return }
         guard Fetch.isAllowed(baseURL) else { status = .failed("Inhalts-Server braucht https"); return }
+        guard SigningKey.isUsable else { status = .failed("Signaturschlüssel fehlt oder ist ungültig"); return }
         guard running == nil else { return }
         let t = Task { await run(baseURL, onInstalled) }
         running = t
@@ -152,6 +154,7 @@ final class ContentUpdater {
     /// Lädt eine Quelle in den Staging-Ordner, falls der Server einen neueren Stand hat.
     private func download(_ id: String, from base: URL, into staging: URL, current: Content) async throws -> Staged? {
         let mData = try await Fetch.data(base.appendingPathComponent("manifest.json"), limit: Fetch.maxManifest, manifest: true)
+        try await Self.verifySignature(of: mData, at: base.appendingPathComponent("manifest.json.sig"))
         let manifest = try JSONDecoder().decode(Manifest.self, from: mData)
         guard manifest.id == id else { throw UpdateError("Kennung \(manifest.id) passt nicht") }
         guard manifest.sample != true else { return nil }
@@ -200,12 +203,44 @@ final class ContentUpdater {
         status = .idle
     }
 
+    /// Prüft `manifest.json.sig`. Ohne Schlüssel (nur in Debug möglich, siehe `SigningKey.isUsable`) ohne Wirkung.
+    private static func verifySignature(of manifest: Data, at url: URL) async throws {
+        guard let key = SigningKey.key else { return }
+        let sig: Data
+        do { sig = try await Fetch.data(url, limit: Fetch.maxSignature) }
+        catch is UpdateError { throw UpdateError("Manifest ohne Signatur") }
+        let text = String(decoding: sig, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw = Data(base64Encoded: text), key.isValidSignature(raw, for: manifest) else {
+            throw UpdateError("Signatur des Manifests ungültig")
+        }
+    }
+
     static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     struct NotHosted: Error {}
     struct UpdateError: Error { let message: String; init(_ m: String) { message = m } }
+}
+
+/// Öffentlicher Schlüssel für die Manifest-Signatur: Base64 der 32 Byte, Build-Einstellung `CONTENT_SIGNING_KEY`.
+/// Erzeugen mit `node tools/content-key.js new <datei.pem>`.
+enum SigningKey {
+    private static let text = ((Bundle.main.object(forInfoDictionaryKey: "ContentSigningKey") as? String) ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+
+    static let key: Curve25519.Signing.PublicKey? = Data(base64Encoded: text)
+        .flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
+
+    /// Ein gesetzter Schlüssel muss gültig sein. Ganz ohne Schlüssel lädt nur eine Debug-App, dann unsigniert.
+    static var isUsable: Bool {
+        if key != nil { return true }
+        #if DEBUG
+        return text.isEmpty
+        #else
+        return false
+        #endif
+    }
 }
 
 /// Tauscht Ordner unter `root` ganz oder gar nicht. Bis alle neuen Stände liegen, bleiben die alten in `backup`
@@ -268,7 +303,7 @@ struct DownloadSwap {
 /// Abruf mit Größenlimit. Außerhalb von Debug nur https, Weiterleitungen nur auf denselben Host oder auf
 /// Hosts aus `ContentRedirectHosts` (Info.plist).
 private enum Fetch {
-    static let maxManifest = 2_000_000, maxPack = 5_000_000, maxPacks = 500
+    static let maxManifest = 2_000_000, maxPack = 5_000_000, maxPacks = 500, maxSignature = 1_000
     /// Summe der Pakete einer Quelle
     static let maxTotal = 100_000_000
 

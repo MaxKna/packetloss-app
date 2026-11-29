@@ -5,6 +5,9 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Signierte Manifeste (Ed25519): Die App lädt Inhalte nur, wenn `manifest.json.sig` zum Schlüssel in `CONTENT_SIGNING_KEY` passt. `tools/content-key.js` erzeugt Schlüssel und prüft Signaturen, `tools/publish-content.js --sign` signiert.
+
 ## [0.4.0] – 2026-11-24
 
 ### Hinzugefügt
