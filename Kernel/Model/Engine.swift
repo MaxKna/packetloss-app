@@ -61,6 +61,29 @@ final class Engine {
         if on { enabledAddons.insert(id) } else { enabledAddons.remove(id) }
         UserDefaults.standard.set(Array(enabledAddons), forKey: "addons.enabled")
     }
+
+    // MARK: Lernen (pro Gerät): Tagesbudget für neue Atome, Demo-Modus
+
+    static let budgetOptions = [6, 12, 20, 30]
+    static let defaultBudget = 12
+    nonisolated private static func storedBudget() -> Int {
+        let v = UserDefaults.standard.integer(forKey: "learn.newBudget")
+        return budgetOptions.contains(v) ? v : defaultBudget
+    }
+    /// Wie viele neue Atome pro Tag, bevor beim Start einer neuen Lektion ein Hinweis kommt
+    private(set) var newBudget: Int = Engine.storedBudget()
+    func setNewBudget(_ n: Int) {
+        guard Self.budgetOptions.contains(n) else { return }
+        newBudget = n
+        UserDefaults.standard.set(n, forKey: "learn.newBudget")
+    }
+    /// Demo-Modus: kein Tagesbudget, zum Ausprobieren und Vorführen
+    private(set) var demoMode: Bool = UserDefaults.standard.bool(forKey: "learn.demoMode")
+    func setDemoMode(_ on: Bool) {
+        demoMode = on
+        UserDefaults.standard.set(on, forKey: "learn.demoMode")
+    }
+
     /// Lernpfade, wie der Nutzer sie sieht: mit den Abschnitten eingeschalteter Add-ons
     var paths: [LearningPath] { C.paths(withAddons: enabledAddons) }
     func path(_ id: String) -> LearningPath? { paths.first { $0.id == id } }
@@ -273,14 +296,40 @@ final class Engine {
     }
     /// Einstufung gilt für den Abschnitt mit Kurs-Einstufung (im Prototyp O-Klassen).
     func placeResult(_ sid: String, _ i: Int) -> String? { C.placement[sid] != nil ? state.place?[safe: i] : nil }
-    /// „Eine Lektion pro Tag“: Im Abschnitt wurde heute schon eine Lektion zum ersten Mal abgeschlossen,
-    /// und diese ist noch offen. Üben bereits gelernter Lektionen bleibt jederzeit möglich.
-    func lockedToday(_ sid: String, _ i: Int) -> Bool {
-        guard !lessonLearned(sid, i), placeResult(sid, i) != "known" else { return false }
-        var firstDay: [Int: Int] = [:]
-        for e in events where e.kind == .lesson && e.section == sid { firstDay[e.lesson] = min(firstDay[e.lesson] ?? .max, e.day) }
-        return firstDay.values.contains(day)
+
+    // MARK: Tagesbudget
+
+    /// „Neu heute“: verschiedene Atome, die heute zum ersten Mal bewertet wurden.
+    /// Einstufung („bekannt“) und Startwerte sind kein neuer Stoff: Atome, die so schon einen Lernstand hatten, zählen nicht.
+    var newToday: Int {
+        var firstKind: [String: (day: Int, grade: Bool)] = [:]
+        for e in events.sorted(by: { ($0.day, $0.at) < ($1.day, $1.at) }) where e.kind != .lesson {
+            if firstKind[e.atomId] == nil { firstKind[e.atomId] = (e.day, e.kind == .grade) }
+        }
+        let today = day
+        return firstKind.values.filter { $0.grade && $0.day == today }.count
     }
+    /// Neue Atome einer Lektion: Atome ihrer quiz-Schritte ohne Lernstand.
+    func newAtoms(_ sid: String, _ i: Int) -> Int {
+        Set(lessonAtoms(sid, i)).filter { mem[$0] == nil }.count
+    }
+    /// Start dieser Lektion überschreitet das Tagesbudget. Nie für gelernte Lektionen, die erste des Tages oder im Demo-Modus.
+    func overBudget(_ sid: String, _ i: Int) -> Bool {
+        guard !demoMode, !lessonLearned(sid, i) else { return false }
+        let n = newToday
+        return n > 0 && n + newAtoms(sid, i) > newBudget
+    }
+
+    /// Hinweis statt Sperre, wenn eine neue Lektion das Tagesbudget überschreitet.
+    struct BudgetHint: Identifiable {
+        let id = UUID()
+        let section: String
+        let lesson: Int
+        let newToday: Int
+        let due: Int
+    }
+    var budgetHint: BudgetHint?
+
     /// Nächste offene Lektion eines Abschnitts.
     func nextLesson(_ sid: String) -> Int? {
         guard let s = C.sections[sid] else { return nil }
@@ -345,13 +394,11 @@ final class Engine {
                 }
             }
             for a in due where C.pathOfAtom(a) == P.id { open.append(TodayTask(kind: .review, atom: a)) }
-            // nächste Lektion aktiver Abschnitte, frühestens am Tag nach der vorherigen
+            // nächste Lektion aktiver Abschnitte, immer startbar; über dem Tagesbudget mit Hinweis beim Start
             for sid in P.sections where state.courses[sid] == "active" && C.pathsOf(sid).first?.id == P.id {
                 guard let i = nextLesson(sid) else { continue }
-                if lockedToday(sid, i) {
-                    locked.append(TodayTask(kind: .lesson, sec: sid, i: i, locked: true, note: "ab morgen frei"))
-                } else if C.section(sid).isPlayable(i) {
-                    open.append(TodayTask(kind: .lesson, sec: sid, i: i))
+                if C.section(sid).isPlayable(i) {
+                    open.append(TodayTask(kind: .lesson, sec: sid, i: i, note: overBudget(sid, i) ? "tagesbudget erreicht" : nil))
                 } else {
                     locked.append(TodayTask(kind: .lesson, sec: sid, i: i, locked: true, note: "im prototyp noch nicht gebaut"))
                 }
@@ -373,14 +420,20 @@ final class Engine {
     }
 
     /// Lektion: `topic` ist der Abschnitt, ohne `lesson` die nächste spielbare (sonst Lektion 01 zum Üben).
-    func startSession(_ kind: SessionModel.Kind, topic: String? = nil, pathId: String? = nil, lesson: Int? = nil) {
+    /// Überschreitet eine neue Lektion das Tagesbudget, erscheint erst ein Hinweis (`budgetHint`); `force` startet trotzdem.
+    func startSession(_ kind: SessionModel.Kind, topic: String? = nil, pathId: String? = nil, lesson: Int? = nil, force: Bool = false) {
         var lessonIndex = 0
         if kind == .lesson {
             let sid = topic ?? "bigo"
             let s = C.sections[sid]
             lessonIndex = lesson ?? nextLesson(sid).flatMap { s?.isPlayable($0) == true ? $0 : nil } ?? s?.firstPlayable ?? 0
-            guard s?.isPlayable(lessonIndex) == true, !lockedToday(sid, lessonIndex) else { return }
+            guard s?.isPlayable(lessonIndex) == true else { return }
+            if !force && overBudget(sid, lessonIndex) {
+                budgetHint = BudgetHint(section: sid, lesson: lessonIndex, newToday: newToday, due: dueAtoms().count)
+                return
+            }
         }
+        budgetHint = nil
         session = SessionModel(engine: self, kind: kind, topic: kind == .lesson ? (topic ?? "bigo") : topic,
                                pathId: pathId, lesson: lessonIndex)
     }
