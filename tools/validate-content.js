@@ -16,7 +16,13 @@ const deps = opts('deps').map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
 const errors = [], warn = [];
 const err = (where, msg) => errors.push(`${where}: ${msg}`);
 
-const STEP_TYPES = new Set(['check', 'explore.cardSearch', 'explore.doubling', 'predict', 'name', 'quiz', 'topology']);
+const STEP_TYPES = new Set(['check', 'explore.cardSearch', 'explore.doubling', 'predict', 'name', 'quiz', 'topology',
+  'sort', 'match', 'subnet', 'trace']);
+// Diese Typen kennt die App erst ab 0.5.0; ältere überspringen sie, dann fehlen Erklärungen
+const STEPS_050 = new Set(['sort', 'match', 'subnet', 'trace']);
+const semver = v => (v || '0.0.0').split('.').map(Number);
+const atLeast = (v, min) => { const a = semver(v), b = semver(min); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 // Muss zu DeviceGlyph.known in Kernel/UI/Devices.swift passen
 const IMAGES = new Set(['internet', 'router', 'switch', 'patchpanel', 'ap', 'modem', 'firewall', 'pc', 'laptop', 'printer',
   'server', 'nas', 'phone', 'konnektor', 'terminal', 'rj45', 'fiber', 'usv', 'rack', 'cable',
@@ -77,6 +83,87 @@ function checkQuestion(where, q, needsExplain = true) {
   if (needsExplain && !q.explain) warn.push(`${where}: keine Erklärung`);
 }
 
+// Geräte und Verbindungen eines Netzplans (topology und trace); liefert die Geräte-IDs
+function checkNetwork(w, st) {
+  const nodes = st.nodes || [], ids = new Set(nodes.map(n => n.id));
+  if (nodes.length < 2) err(w, `${st.type} braucht mindestens 2 Geräte`);
+  if (ids.size !== nodes.length) err(w, 'Geräte-IDs doppelt');
+  for (const n of nodes) {
+    if (!n.id || !n.label) err(w, 'jedes Gerät braucht id und label');
+    if (!IMAGES.has(n.kind)) err(w, `Gerät ${n.id}: Bild ${n.kind} unbekannt`);
+    if (!(n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1)) err(w, `Gerät ${n.id}: x und y müssen zwischen 0 und 1 liegen`);
+  }
+  for (const l of st.links || []) {
+    if (!ids.has(l.a) || !ids.has(l.b)) err(w, `Verbindung ${l.a}–${l.b}: Gerät fehlt`);
+    if (l.style !== undefined && !LINK_STYLES.has(l.style)) err(w, `Verbindungsstil ${l.style} unbekannt`);
+  }
+  return ids;
+}
+
+const str = v => typeof v === 'string' && v.trim() !== '';
+const noTicks = (w, label, v) => { if (typeof v === 'string' && v.includes('`')) err(w, `${label}: Backticks werden hier wörtlich angezeigt`); };
+
+// sort, match, subnet, trace (ab App 0.5.0, siehe docs/inhaltsformat.md)
+function checkStep050(w, st) {
+  if (!str(st.title)) err(w, 'title fehlt');
+  if (!str(st.lead)) err(w, 'lead fehlt');
+  noTicks(w, 'lead', st.lead);
+  noTicks(w, 'explain', st.explain);
+  if (st.explain !== undefined && !str(st.explain)) err(w, 'explain ist leer');
+  if (st.type === 'sort') {
+    const items = Array.isArray(st.items) ? st.items : [];
+    if (items.length < 3 || items.length > 7) err(w, `sort braucht 3 bis 7 Einträge, gefunden ${items.length}`);
+    for (const it of items) {
+      if (!it || !str(it.id) || !str(it.text)) { err(w, 'jeder Eintrag braucht id und text'); continue; }
+      noTicks(w, `Eintrag ${it.id}`, it.text);
+    }
+    if (new Set(items.map(it => it && it.id)).size !== items.length) err(w, 'Eintrags-IDs doppelt');
+    if (new Set(items.map(it => it && it.text)).size !== items.length) err(w, 'Eintragstexte doppelt');
+  }
+  if (st.type === 'match') {
+    const pairs = Array.isArray(st.pairs) ? st.pairs : [];
+    if (pairs.length < 2 || pairs.length > 6) err(w, `match braucht 2 bis 6 Paare, gefunden ${pairs.length}`);
+    for (const p of pairs) {
+      if (!p || !str(p.id) || !str(p.left) || !str(p.right)) { err(w, 'jedes Paar braucht id, left und right'); continue; }
+      noTicks(w, `Paar ${p.id} left`, p.left);
+      noTicks(w, `Paar ${p.id} right`, p.right);
+    }
+    if (new Set(pairs.map(p => p && p.id)).size !== pairs.length) err(w, 'Paar-IDs doppelt');
+    if (new Set(pairs.map(p => p && p.left)).size !== pairs.length) err(w, 'left-Texte doppelt');
+    if (new Set(pairs.map(p => p && p.right)).size !== pairs.length) err(w, 'right-Texte doppelt');
+  }
+  if (st.type === 'subnet') {
+    if (typeof st.address !== 'string' || !IPV4.test(st.address)) err(w, `address ${st.address} ist keine IPv4-Adresse`);
+    const min = st.min ?? 8, max = st.max ?? 30;
+    for (const [k, v] of [['prefix', st.prefix], ['min', min], ['max', max]]) if (!Number.isInteger(v)) err(w, `${k} muss eine ganze Zahl sein`);
+    if (!(8 <= min && min <= st.prefix && st.prefix <= max && max <= 30)) err(w, `es muss gelten 8 ≤ min (${min}) ≤ prefix (${st.prefix}) ≤ max (${max}) ≤ 30`);
+    if (st.ask !== undefined) {
+      if (!st.ask || !str(st.ask.prompt)) err(w, 'ask.prompt fehlt');
+      else noTicks(w, 'ask.prompt', st.ask.prompt);
+      if (!Number.isInteger(st.ask?.prefix) || st.ask.prefix < min || st.ask.prefix > max) err(w, `ask.prefix ${st.ask?.prefix} liegt nicht zwischen min und max`);
+      noTicks(w, 'ask.explain', st.ask?.explain);
+    }
+  }
+  if (st.type === 'trace') {
+    const ids = checkNetwork(w, st);
+    const links = new Set((st.links || []).flatMap(l => [`${l.a}|${l.b}`, `${l.b}|${l.a}`]));
+    const hops = Array.isArray(st.hops) ? st.hops : [];
+    if (hops.length < 2 || hops.length > 10) err(w, `trace braucht 2 bis 10 hops, gefunden ${hops.length}`);
+    hops.forEach((h, j) => {
+      const hw = `${w} hop ${j + 1}`;
+      if (!h || !ids.has(h.at)) return err(hw, `at ${h && h.at} ist kein Gerät`);
+      if (!str(h.text)) err(hw, 'text fehlt');
+      if (j > 0 && hops[j - 1] && !links.has(`${hops[j - 1].at}|${h.at}`)) err(hw, `keine Verbindung ${hops[j - 1].at}–${h.at}`);
+      if (h.ask !== undefined) {
+        if (!h.ask || !str(h.ask.prompt)) err(hw, 'ask.prompt fehlt');
+        else noTicks(hw, 'ask.prompt', h.ask.prompt);
+        if (!ids.has(h.ask?.answer)) err(hw, `ask.answer ${h.ask?.answer} ist kein Gerät`);
+      }
+    });
+  }
+}
+
+let uses050 = null;
 const allAtoms = new Map();
 for (const ref of manifest.packs) {
   const file = path.join(dir, ref.file);
@@ -128,22 +215,15 @@ for (const ref of manifest.packs) {
         for (const k of ['symbol', 'name', 'desc']) if (typeof it[k] !== 'string' || !it[k].trim()) err(w, `Namenskarte ohne ${k}`);
       if (st.type === 'name') for (const it of st.items || []) if (it.image !== undefined && !IMAGES.has(it.image)) err(w, `Bild ${it.image} unbekannt`);
       if (st.type === 'topology') {
-        const nodes = st.nodes || [], ids = new Set(nodes.map(n => n.id));
-        if (nodes.length < 2) err(w, 'topology braucht mindestens 2 Geräte');
-        if (ids.size !== nodes.length) err(w, 'Geräte-IDs doppelt');
-        for (const n of nodes) {
-          if (!n.id || !n.label) err(w, 'jedes Gerät braucht id und label');
-          if (!IMAGES.has(n.kind)) err(w, `Gerät ${n.id}: Bild ${n.kind} unbekannt`);
-          if (!(n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1)) err(w, `Gerät ${n.id}: x und y müssen zwischen 0 und 1 liegen`);
-        }
-        for (const l of st.links || []) {
-          if (!ids.has(l.a) || !ids.has(l.b)) err(w, `Verbindung ${l.a}–${l.b}: Gerät fehlt`);
-          if (l.style !== undefined && !LINK_STYLES.has(l.style)) err(w, `Verbindungsstil ${l.style} unbekannt`);
-        }
-        if (!nodes.some(n => n.info)) err(w, 'mindestens ein Gerät braucht info');
+        const ids = checkNetwork(w, st);
+        if (!(st.nodes || []).some(n => n.info)) err(w, 'mindestens ein Gerät braucht info');
         if (st.minTaps !== undefined && !(Number.isInteger(st.minTaps) && st.minTaps >= 0)) err(w, 'minTaps muss eine ganze Zahl ≥ 0 sein');
         if (st.ask && (typeof st.ask.prompt !== 'string' || !st.ask.prompt.trim())) err(w, 'ask.prompt fehlt');
         if (st.ask && !ids.has(st.ask.answer)) err(w, `ask.answer ${st.ask.answer} ist kein Gerät`);
+      }
+      if (STEPS_050.has(st.type)) {
+        uses050 = uses050 || w;
+        checkStep050(w, st);
       }
       if (st.type === 'quiz') for (const a of st.atoms || []) {
         // Regel: nur abfragen, was die Lektion selbst vermittelt, also nur Atome aus diesem Paket
@@ -160,6 +240,9 @@ for (const ref of manifest.packs) {
     if (!sec || !Number.isInteger(q.lesson) || !sec.lessons[q.lesson]) err(`${pack.section} einstufung ${i + 1}`, `lesson ${q.lesson} ungültig`);
   }
 }
+
+if (uses050 && !atLeast(manifest.minApp, '0.5.0'))
+  err('manifest', `minApp muss mindestens 0.5.0 sein, ${uses050} nutzt einen Schritttyp ab App 0.5.0`);
 
 // Add-ons: Pfad und Abschnitte müssen existieren, Add-on-Abschnitte gehören zu keinem Pfad direkt
 const corePaths = new Map([...[...depPaths].map(([id, sections]) => [id, { id, sections }]), ...manifest.paths.map(p => [p.id, p])]);

@@ -39,9 +39,13 @@ Branches, Commit-Stil, Versionierung von App, Inhalten und Datenmodell sowie der
   - `predict`
   - `name`
   - `topology`: Netzplan zum Antippen, optional mit Frage
+  - `sort`: Einträge in die richtige Reihenfolge bringen (ab App 0.5.0)
+  - `match`: Paare zuordnen (ab App 0.5.0)
+  - `subnet`: Subnetz-Rechner mit Regler, optional mit Frage (ab App 0.5.0)
+  - `trace`: einem Paket durch einen Netzplan folgen (ab App 0.5.0)
   - `quiz` mit einer Liste von Atom-IDs
 
-  Unbekannte Typen überspringt die App, damit neue Inhalte ältere App-Versionen nicht brechen.
+  Unbekannte Typen überspringt die App, damit neue Inhalte ältere App-Versionen nicht brechen. Quellen mit den Typen ab 0.5.0 brauchen `minApp: "0.5.0"`, das prüft der Validator.
 - **Prüfen:** `node tools/validate-content.js` kontrolliert Schema, Antwort-Indizes, Code-Referenzen, eindeutige und stabile Atom-IDs und die Regel „Abfragen nur aus dem eigenen Abschnitt“. Der Exit-Code ist 1, sobald es Fehler gibt, das Skript eignet sich also für CI.
 - **Veröffentlichen:** `node tools/publish-content.js` prüft die Inhalte, schreibt sha256 und Größe jedes Pakets ins Manifest und legt alles nach `dist/content/<quelle>`. Beispielpakete lehnt es ab. Der Ordner kann auf jeden statischen Host (CDN, R2/S3, GitHub Pages). Das Skript bricht ab, wenn die Manifest-Version nicht steigt oder Atom-IDs verschwinden würden.
 - **Download** (`Kernel/Content/ContentUpdater.swift`):
