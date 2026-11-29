@@ -50,7 +50,7 @@ Branches, Commit-Stil, Versionierung von App, Inhalten und Datenmodell sowie der
   - Die App prüft beim Aktivieren (alle 6 h, in Debug jede Minute) oder per Knopf in den Einstellungen.
   - Neue Pakete werden gegen sha256 und Größe geprüft, probeweise geladen und erst dann atomar übernommen, während einer Session erst danach. Bei jedem Fehler bleibt der bisherige Inhalt aktiv.
   - Außerhalb von Debug nur https, mit Größenlimits. Weiterleitungen auf andere Hosts nur, wenn sie unter `ContentRedirectHosts` in der Info.plist stehen.
-  - **Signatur:** Neben `manifest.json` liegt `manifest.json.sig` (Ed25519). Die App prüft sie gegen den öffentlichen Schlüssel aus der Build-Einstellung `CONTENT_SIGNING_KEY`. Außerhalb von Debug lädt sie ohne gültigen Schlüssel nichts, in Debug ohne Schlüssel auch Unsigniertes.
+  - **Signatur:** Neben `manifest.json` liegt `manifest.json.sig` (Ed25519). Die App prüft sie gegen den öffentlichen Schlüssel aus der Build-Einstellung `CONTENT_SIGNING_KEY`. In Release ist er gesetzt, in Debug leer (lokale Tests ohne Signatur). Außerhalb von Debug lädt sie ohne gültigen Schlüssel nichts, in Debug ohne Schlüssel auch Unsigniertes.
     - Schlüssel anlegen: `node tools/content-key.js new ~/packetloss-signing.pem`. Der private Schlüssel gehört nicht ins Repo, sondern in einen Passwort-Manager oder als Secret in die CI.
     - Signieren: `node tools/publish-content.js <quelle> --sign=<datei.pem>`, in der CI mit dem PEM-Text in `CONTENT_SIGNING_PRIVATE_KEY`. Prüfen: `node tools/content-key.js verify <ordner> <öffentlicher schlüssel>`.
   - Zum lokalen Testen: `node tools/publish-content.js content-sources/core/content`, dann `cd dist && python3 -m http.server 8787`.
