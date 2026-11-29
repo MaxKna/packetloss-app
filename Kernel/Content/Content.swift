@@ -103,6 +103,16 @@ struct LessonStep: Decodable, Hashable {
     /// Frage zum Netzplan: das richtige Gerät antippen (wird nicht bewertet)
     struct Ask: Decodable, Hashable { var prompt: String; var answer: String; var explain: String? }
 
+    // sort, match, subnet, trace (ab App 0.5.0)
+    /// Eintrag einer Reihenfolge; im Inhalt stehen die Einträge in der richtigen Reihenfolge
+    struct SortItem: Decodable, Hashable { var id: String; var text: String }
+    /// Paar beim Zuordnen: links fest, rechts gemischt
+    struct Pair: Decodable, Hashable { var id: String; var left: String; var right: String }
+    /// Frage beim Subnetz-Rechner: das passende Präfix einstellen
+    struct SubnetAsk: Decodable, Hashable { var prompt: String; var prefix: Int; var explain: String? }
+    /// Station eines Pakets im Netzplan, optional mit Frage nach dem nächsten Gerät
+    struct Hop: Decodable, Hashable { var at: String; var text: String; var ask: Ask? }
+
     var type: String
     var question: Question?
     var atoms: [String]?
@@ -113,15 +123,68 @@ struct LessonStep: Decodable, Hashable {
     var sorted: Bool?
     var target: Int?
     var start: Int?
+    /// Namenskarten bei `name`
     var items: [NameItem]?
-    // topology
+    // topology, trace
     var nodes: [Node]?
     var links: [Link]?
     var ask: Ask?
     /// Wie viele Geräte mit `info` angetippt sein müssen, bevor es weitergeht (Standard: alle)
     var minTaps: Int?
+    /// Erklärung, sobald sort, match, trace gelöst sind
+    var explain: String?
+    /// Einträge bei `sort` (im JSON ebenfalls `items`)
+    var sortItems: [SortItem]?
+    var pairs: [Pair]?
+    // subnet
+    var address: String?
+    var prefix: Int?
+    var minPrefix: Int?
+    var maxPrefix: Int?
+    /// Frage bei `subnet` (im JSON ebenfalls `ask`)
+    var subnetAsk: SubnetAsk?
+    var hops: [Hop]?
 
-    static let known: Set<String> = ["check", "explore.cardSearch", "explore.doubling", "predict", "name", "quiz", "topology"]
+    enum CodingKeys: String, CodingKey {
+        case type, question, atoms, title, lead, note, count, sorted, target, start, items, nodes, links, ask, minTaps
+        case explain, pairs, address, prefix, min, max, hops
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        type = try c.decode(String.self, forKey: .type)
+        let strict = Self.known.contains(type)
+        // Felder bekannter Typen streng lesen; bei unbekannten Typen aus neuerem Inhalt nichts scheitern lassen
+        func field<T: Decodable>(_ t: T.Type, _ k: CodingKeys) throws -> T? {
+            if strict { return try c.decodeIfPresent(t, forKey: k) }
+            return try? c.decodeIfPresent(t, forKey: k)
+        }
+        question = try field(Question.self, .question)
+        atoms = try field([String].self, .atoms)
+        title = try field(String.self, .title)
+        lead = try field(String.self, .lead)
+        note = try field(String.self, .note)
+        count = try field(Int.self, .count)
+        sorted = try field(Bool.self, .sorted)
+        target = try field(Int.self, .target)
+        start = try field(Int.self, .start)
+        nodes = try field([Node].self, .nodes)
+        links = try field([Link].self, .links)
+        minTaps = try field(Int.self, .minTaps)
+        explain = try field(String.self, .explain)
+        pairs = try field([Pair].self, .pairs)
+        address = try field(String.self, .address)
+        prefix = try field(Int.self, .prefix)
+        minPrefix = try field(Int.self, .min)
+        maxPrefix = try field(Int.self, .max)
+        hops = try field([Hop].self, .hops)
+        // `items` und `ask` haben je nach Typ eine andere Form
+        if type == "sort" { sortItems = try field([SortItem].self, .items) } else { items = try field([NameItem].self, .items) }
+        if type == "subnet" { subnetAsk = try field(SubnetAsk.self, .ask) } else { ask = try field(Ask.self, .ask) }
+    }
+
+    static let known: Set<String> = ["check", "explore.cardSearch", "explore.doubling", "predict", "name", "quiz", "topology",
+                                     "sort", "match", "subnet", "trace"]
 }
 
 struct Lesson: Decodable, Hashable {

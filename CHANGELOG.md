@@ -5,11 +5,14 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+## [0.5.0] – 2026-11-29
+
 ### Geändert
 - Tagesbudget für neue Konzepte statt „eine Lektion pro Abschnitt und Tag“: Lektionen sind nicht mehr bis morgen gesperrt. Wer heute schon Neues gelernt hat und mit der nächsten Lektion über das Budget (Standard 12) käme, bekommt einen Hinweis mit „Trotzdem weiter“, „Wiederholen“ oder „Später“. „Heute“ zeigt „neu heute n/budget“ und am Eintrag „tagesbudget erreicht“.
 - „Entdecken überspringen“ gibt es nur noch ab Fortgeschritten. In Basic-Abschnitten läuft jede Lektion vollständig, damit keine Frage zu etwas Unerklärtem kommt.
 
 ### Hinzugefügt
+- Vier neue Lektionsschritte zum Erkunden (nicht bewertet, beliebig viele Versuche, ab Fortgeschritten überspringbar): `sort` (Schritte antippen und mit Pfeilen in die richtige Reihenfolge bringen), `match` (links und rechts antippen, um Paare zu bilden), `subnet` (Subnetz-Rechner mit Regler und +/−, zeigt Maske, Bits, Netz-, Broadcast- und Geräteadressen, optional mit Frage nach dem passenden Präfix) und `trace` (einem Paket Hop für Hop durch einen Netzplan folgen, optional das nächste Gerät antippen). Inhalte damit brauchen `minApp` 0.5.0.
 - Einstellungen → Lernen: Tagesbudget (6, 12, 20, 30) und Demo-Modus ohne Budget, beides pro Gerät.
 - Signierte Manifeste (Ed25519): Die App lädt Inhalte nur, wenn `manifest.json.sig` zum Schlüssel in `CONTENT_SIGNING_KEY` passt. `tools/content-key.js` erzeugt Schlüssel und prüft Signaturen, `tools/publish-content.js --sign` signiert.
 - Release-Builds kennen den Signaturschlüssel der Inhalte; Debug lädt lokal weiter auch Unsigniertes.

@@ -67,6 +67,10 @@ struct SessionView: View {
             switch st {
             case .cardSearch(let p), .doubling(let p), .name(let p): ExploreView(S: S, step: p, color: pathColor)
             case .topology(let p): TopologyView(S: S, step: p, color: pathColor)
+            case .sort(let p): SortStepView(S: S, step: p, color: pathColor)
+            case .match(let p): MatchStepView(S: S, step: p, color: pathColor)
+            case .subnet(let p): SubnetStepView(S: S, step: p, color: pathColor)
+            case .trace(let p): TraceStepView(S: S, step: p, color: pathColor)
             case .offer: offer
             default: QuestionBody(S: S, st: st, color: pathColor)
             }
@@ -103,6 +107,8 @@ struct SessionView: View {
                     }()) { S.next() }
                         .kButton().disabled(!S.exploreReady)
                 }
+            case .sort, .match, .subnet, .trace:
+                taskFoot(st)
             case .offer:
                 Foot {
                     HStack(spacing: 10) {
@@ -119,6 +125,60 @@ struct SessionView: View {
                 }
             default:
                 questionFoot(st)
+            }
+        }
+    }
+
+    /// Fuß der Aufgaben-Schritte (sort, match, subnet, trace): erst lösen, dann Erklärung und „Weiter“
+    @ViewBuilder
+    func taskFoot(_ st: SessionModel.Step) -> some View {
+        if S.exploreReady {
+            let explain: String? = {
+                switch st {
+                case let .sort(p), let .match(p), let .trace(p): return p.explain
+                default: return nil
+                }
+            }()
+            let headline: String? = {
+                switch st {
+                case .sort: return "✓ richtige reihenfolge"
+                case .match: return "✓ alle paare stimmen"
+                case .trace: return "✓ angekommen"
+                default: return nil
+                }
+            }()
+            if let headline {
+                Foot(kind: .ok) {
+                    Text(headline).font(.mono(14, .semibold)).foregroundStyle(K.ok)
+                    if let explain { Text(Inline.render(explain)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                    Button("Weiter") { S.next() }.kButton(.ok)
+                }
+            } else {
+                Foot { Button("Weiter") { S.next() }.kButton() }
+            }
+        } else {
+            Foot {
+                switch st {
+                case .sort:
+                    Button("Prüfen") { S.sortCheck(); Haptic.result(S.sortSolved) }.kButton()
+                case .match:
+                    Button(S.matchComplete ? "Prüfen" : "Erst alle zuordnen") { S.matchCheck(); Haptic.result(S.matchSolved) }
+                        .kButton().disabled(!S.matchComplete)
+                case let .subnet(p):
+                    if p.subnetAsk != nil {
+                        Button("Prüfen") { S.subnetCheck(p); Haptic.result(S.subSolved) }.kButton()
+                    } else {
+                        Button("Erst den Regler bewegen") {}.kButton().disabled(true)
+                    }
+                case let .trace(p):
+                    Button(S.hopClear(p) ? "Nächster Schritt" : "Erst das Gerät antippen") {
+                        Haptic.tap()
+                        withAnimation(.easeInOut(duration: 0.35)) { S.traceNext(p) }
+                    }
+                    .kButton().disabled(!S.hopClear(p))
+                default:
+                    EmptyView()
+                }
             }
         }
     }
