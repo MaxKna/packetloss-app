@@ -2,7 +2,8 @@
  "format": 2,
  "id": "sample",
  "sample": true,
- "version": 1,
+ "version": 2,
+ "minApp": "0.5.0",
  "paths": [
   {
    "id": "demo",
@@ -26,7 +27,8 @@
    "art": "tree",
    "desc": "Zwei kurze Lektionen, die das Inhaltsformat zeigen.",
    "learn": [
-    "Wie eine Lektion abläuft"
+    "Wie eine Lektion abläuft",
+    "Reihenfolgen, Zuordnungen, Subnetze und Paketwege"
    ],
    "lessons": [
     {
@@ -37,7 +39,7 @@
     {
      "t": "Ein kleines Netz",
      "k": "entdecken",
-     "min": 3
+     "min": 6
     }
    ]
   }
@@ -46,7 +48,7 @@
   {
    "section": "demo",
    "file": "demo.json",
-   "version": 1
+   "version": 2
   }
  ]
 }

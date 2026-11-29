@@ -101,9 +101,109 @@ Ein Netzplan zum Antippen. Erst werden die Geräte erkundet, jedes zeigt seine `
 - `minTaps` (Standard: alle Geräte mit `info`) legt fest, wie viele Geräte angetippt sein müssen.
 - In Namenskarten (`name`) kann jeder Eintrag ein `image` statt des Symbols haben.
 
+## Schritte ab App 0.5.0: sort, match, subnet, trace
+
+Vier Erkunden-Schritte zum Ausprobieren. Sie werden nicht bewertet und zählen nicht zum Lernstand, ab Fortgeschritten fallen sie wie `name` und `topology` beim Überspringen weg. Weiter ist erst aktiv, wenn die Aufgabe gelöst ist; falsche Versuche zeigen Hinweise, versuchen darf man beliebig oft.
+
+- Gemeinsame Felder: `type`, `title`, `lead`, optional `note`. Alle außer `subnet` haben ein `explain`, das nach dem Lösen erscheint.
+- Ältere Apps überspringen diese Typen. Wer sie nutzt, setzt im Manifest `minApp` auf mindestens `"0.5.0"`, sonst meldet die Prüfung einen Fehler.
+- Backticks werden wörtlich angezeigt und sind in `text`, `left`, `right`, `explain`, `prompt` und `lead` verboten. Nur `hops[].text` und `nodes[].info` dürfen sie enthalten.
+
+### Schritt „sort“
+
+Einträge in die richtige Reihenfolge bringen. `items` steht in der **richtigen** Reihenfolge, die App mischt (nie schon richtig). Antippen und mit Pfeilen verschieben (Web zusätzlich Ziehen und Pfeiltasten), „Prüfen“ markiert richtige und falsche Positionen.
+
+```json
+{
+  "type": "sort",
+  "title": "Der Verbindungsaufbau",
+  "lead": "Bring die Schritte in die richtige Reihenfolge.",
+  "items": [
+    { "id": "s1", "text": "Der Client schickt SYN" },
+    { "id": "s2", "text": "Der Server antwortet SYN-ACK" },
+    { "id": "s3", "text": "Der Client bestätigt mit ACK" }
+  ],
+  "explain": "Erst danach fließen Daten."
+}
+```
+
+- 3 bis 7 Einträge, jeder mit `id` und `text`. IDs und Texte sind eindeutig.
+
+### Schritt „match“
+
+Zuordnen. Links stehen die Einträge in fester Reihenfolge, rechts gemischt. Links antippen, dann rechts: Das Paar bekommt eine Farbe und Nummer, erneutes Antippen löst es. „Prüfen“ (wenn alle gepaart sind) löst falsche Paare wieder.
+
+```json
+{
+  "type": "match",
+  "title": "Welcher Dienst, welcher Port?",
+  "lead": "Ordne jedem Dienst seinen Port zu.",
+  "pairs": [
+    { "id": "p1", "left": "Webseite (https)", "right": "443" },
+    { "id": "p2", "left": "Namensauflösung (DNS)", "right": "53" }
+  ],
+  "explain": "Ports sagen, welches Programm auf dem Zielgerät gemeint ist."
+}
+```
+
+- 2 bis 6 Paare, jedes mit `id`, `left` und `right`. IDs, `left`- und `right`-Texte sind eindeutig.
+
+### Schritt „subnet“
+
+Ein Subnetz-Rechner. Zum eingestellten Präfix zeigt die App die Schreibweise (`192.168.10.0/26`), die Subnetzmaske, die 32 Bits als Balken (Netzteil farbig, Geräteteil grau), Netz- und Broadcast-Adresse, erste und letzte Geräteadresse und die Zahl nutzbarer Adressen (2^(32−p) − 2). `address` wird auf das Netz des Präfixes abgerundet.
+
+```json
+{
+  "type": "subnet",
+  "title": "Die Maske verschieben",
+  "lead": "Schieb den Regler und sieh, wie das Netz kleiner wird.",
+  "address": "192.168.10.0", "prefix": 24, "min": 16, "max": 30,
+  "ask": {
+    "prompt": "Stell ein Netz ein, in das genau 62 Geräte passen.",
+    "prefix": 26,
+    "explain": "/26 hat 64 Adressen, abzüglich Netz- und Broadcast-Adresse bleiben 62."
+  }
+}
+```
+
+- `address` ist eine IPv4-Adresse, `prefix` der Startwert. `min` und `max` (Standard 8 und 30) begrenzen den Regler, es gilt 8 ≤ `min` ≤ `prefix` ≤ `max` ≤ 30. /31 und /32 gibt es nicht.
+- Ohne `ask` ist der Schritt gelöst, sobald der Regler einmal bewegt wurde.
+- Mit `ask` vergleicht „Prüfen“ das eingestellte Präfix mit `ask.prefix` (zwischen `min` und `max`). Falsch: „Noch nicht: {n} nutzbare Adressen“, richtig: `ask.explain`.
+
+### Schritt „trace“
+
+Einem Paket folgen. `nodes` und `links` sind genau wie bei `topology` (gleiche Prüfung, gleiche Darstellung). Der Knoten des aktuellen Hops und die Verbindung vom vorigen sind hervorgehoben, ein Paket-Punkt springt mit, der Text steht im Info-Panel. „Nächster Schritt“ geht weiter.
+
+```json
+{
+  "type": "trace",
+  "title": "Ein Paket ins Internet",
+  "lead": "Folge dem Paket Schritt für Schritt.",
+  "nodes": [
+    { "id": "pc", "kind": "pc", "label": "PC", "x": 0.15, "y": 0.8 },
+    { "id": "switch", "kind": "switch", "label": "Switch", "x": 0.45, "y": 0.8 },
+    { "id": "router", "kind": "router", "label": "Router", "x": 0.75, "y": 0.5 },
+    { "id": "inet", "kind": "internet", "label": "Internet", "x": 0.75, "y": 0.1 }
+  ],
+  "links": [ { "a": "pc", "b": "switch" }, { "a": "switch", "b": "router" }, { "a": "router", "b": "inet" } ],
+  "hops": [
+    { "at": "pc", "text": "Der PC schickt das Paket an sein Gateway." },
+    { "at": "switch", "text": "Der Switch leitet es zum Router weiter." },
+    { "at": "router", "text": "Der Router tauscht die Absenderadresse (NAT).",
+      "ask": { "prompt": "Wohin geht das Paket als Nächstes?", "answer": "inet" } },
+    { "at": "inet", "text": "Weitere Router reichen es bis zum Ziel." }
+  ],
+  "explain": "Auf dem Rückweg geht es dieselbe Strecke zurück."
+}
+```
+
+- 2 bis 10 `hops`, `at` ist eine Geräte-ID. Aufeinanderfolgende Hops müssen durch eine Verbindung in `links` verbunden sein.
+- Hat ein Hop `ask`, muss vor dem Weitergehen das Gerät `ask.answer` angetippt werden.
+- Nach dem letzten Hop erscheint `explain`.
+
 ## Manifest: minApp
 
-`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
+`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Wer `sort`, `match`, `subnet` oder `trace` nutzt, braucht mindestens `"0.5.0"`. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
 
 ## Add-ons
 

@@ -1,6 +1,6 @@
 {
  "section": "demo",
- "version": 1,
+ "version": 2,
  "atoms": [
   {
    "id": "demo-vergleich",
@@ -187,6 +187,139 @@
       "answer": "r",
       "explain": "Der Router leitet Daten zwischen den Netzen weiter."
      }
+    },
+    {
+     "type": "sort",
+     "title": "Der Verbindungsaufbau",
+     "lead": "Bring die Schritte in die richtige Reihenfolge.",
+     "items": [
+      {
+       "id": "s1",
+       "text": "Der Client schickt SYN"
+      },
+      {
+       "id": "s2",
+       "text": "Der Server antwortet SYN-ACK"
+      },
+      {
+       "id": "s3",
+       "text": "Der Client bestätigt mit ACK"
+      }
+     ],
+     "explain": "Erst danach fließen Daten."
+    },
+    {
+     "type": "match",
+     "title": "Welcher Dienst, welcher Port?",
+     "lead": "Ordne jedem Dienst seinen Port zu.",
+     "pairs": [
+      {
+       "id": "p1",
+       "left": "Webseite (https)",
+       "right": "443"
+      },
+      {
+       "id": "p2",
+       "left": "Namensauflösung (DNS)",
+       "right": "53"
+      },
+      {
+       "id": "p3",
+       "left": "Webseite ohne Verschlüsselung (http)",
+       "right": "80"
+      }
+     ],
+     "explain": "Ports sagen, welches Programm auf dem Zielgerät gemeint ist."
+    },
+    {
+     "type": "subnet",
+     "title": "Die Maske verschieben",
+     "lead": "Schieb den Regler und sieh, wie das Netz kleiner wird.",
+     "address": "192.168.10.0",
+     "prefix": 24,
+     "min": 16,
+     "max": 30,
+     "ask": {
+      "prompt": "Stell ein Netz ein, in das genau 62 Geräte passen.",
+      "prefix": 26,
+      "explain": "/26 hat 64 Adressen, abzüglich Netz- und Broadcast-Adresse bleiben 62."
+     }
+    },
+    {
+     "type": "trace",
+     "title": "Ein Paket ins Internet",
+     "lead": "Folge dem Paket Schritt für Schritt.",
+     "nodes": [
+      {
+       "id": "pc",
+       "kind": "pc",
+       "label": "PC",
+       "x": 0.15,
+       "y": 0.8,
+       "info": "Schickt das Paket los."
+      },
+      {
+       "id": "switch",
+       "kind": "switch",
+       "label": "Switch",
+       "x": 0.45,
+       "y": 0.8,
+       "info": "Verbindet die Geräte im eigenen Netz."
+      },
+      {
+       "id": "router",
+       "kind": "router",
+       "label": "Router",
+       "x": 0.75,
+       "y": 0.5,
+       "info": "Verbindet das eigene Netz mit dem Internet."
+      },
+      {
+       "id": "inet",
+       "kind": "internet",
+       "label": "Internet",
+       "x": 0.75,
+       "y": 0.1,
+       "info": "Viele verbundene Netze."
+      }
+     ],
+     "links": [
+      {
+       "a": "pc",
+       "b": "switch"
+      },
+      {
+       "a": "switch",
+       "b": "router"
+      },
+      {
+       "a": "router",
+       "b": "inet"
+      }
+     ],
+     "hops": [
+      {
+       "at": "pc",
+       "text": "Der PC schickt das Paket an sein Gateway."
+      },
+      {
+       "at": "switch",
+       "text": "Der Switch leitet es zum Router weiter."
+      },
+      {
+       "at": "router",
+       "text": "Der Router tauscht die Absenderadresse (NAT).",
+       "ask": {
+        "prompt": "Wohin geht das Paket als Nächstes?",
+        "answer": "inet"
+       }
+      },
+      {
+       "at": "inet",
+       "text": "Im Internet reichen weitere Router das Paket bis zum Ziel weiter."
+      }
+     ],
+     "explain": "Auf dem Rückweg geht es dieselbe Strecke zurück."
     },
     {
      "type": "quiz",
