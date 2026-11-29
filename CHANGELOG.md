@@ -5,6 +5,9 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Der Ring in der Wortmarke ist so groß wie das „o“ der Schrift und sitzt auf der Grundlinie.
+
 ## [0.5.0] – 2026-11-29
 
 ### Geändert

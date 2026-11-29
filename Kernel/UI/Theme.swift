@@ -255,15 +255,15 @@ enum Haptic {
 struct Wordmark: View {
     var size: CGFloat = 15
     var body: some View {
-        // Mono-Zeichenbreite ≈ 0,6 em, x-Höhe ≈ 0,52 em
-        let cell = size * 0.6, ring = size * 0.56
+        // Mono-Zeichenbreite ≈ 0,6 em, x-Höhe ≈ 0,52 em: Der Ring ist so groß wie das „o“ der IBM Plex Mono SemiBold
+        let cell = size * 0.6, ring = size * 0.52
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("packet l")
             Circle()
-                .strokeBorder(K.accent, style: StrokeStyle(lineWidth: max(1.5, size * 0.11), dash: [size * 0.12, size * 0.07]))
+                .strokeBorder(K.accent, style: StrokeStyle(lineWidth: max(1.2, size * 0.09), dash: [size * 0.1, size * 0.06]))
                 .frame(width: ring, height: ring)
                 .frame(width: cell)
-                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] }
+                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - size * 0.01 }   // leicht unter der Grundlinie wie der Überhang des „o“
             Text("ss")
         }
         .font(.mono(size, .semibold))
