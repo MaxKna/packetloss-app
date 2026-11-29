@@ -141,10 +141,15 @@ struct SessionView: View {
             if S.ok == true {
                 Foot(kind: .ok) {
                     Text("✓ richtig · das kennst du schon").font(.mono(14, .semibold)).foregroundStyle(K.ok)
-                    FbText(q.explain + " Du kannst das Entdecken überspringen. Die Abfragen kommen trotzdem, und richtige Antworten starten dann eine Stufe höher.")
-                    HStack(spacing: 10) {
-                        Button("Alles machen") { S.next() }.kButton(.outline)
-                        Button("Überspringen") { S.skipExplore() }.kButton(.ok)
+                    if S.canSkip {
+                        FbText(q.explain + " Du kannst das Entdecken überspringen. Die Abfragen kommen trotzdem, und richtige Antworten starten dann eine Stufe höher.")
+                        HStack(spacing: 10) {
+                            Button("Alles machen") { S.next() }.kButton(.outline)
+                            Button("Überspringen") { S.skipExplore() }.kButton(.ok)
+                        }
+                    } else {
+                        FbText(q.explain + " Die Lektion geht jetzt Schritt für Schritt in die Tiefe.")
+                        Button("Weiter") { S.next() }.kButton(.ok)
                     }
                 }
             } else {
@@ -656,7 +661,7 @@ struct PlacementResults: View {
         }
         VStack(alignment: .leading, spacing: 12) {
             tip("bekannt", "Die Lektion entfällt. Ihre Konzepte steigen auf Stufe 3 ein und kommen in einer Woche als Wiederholung. Sitzen sie dann nicht, fallen sie normal zurück.")
-            tip("kürzer", "Den Teil zum Ausprobieren kannst du überspringen. Die Abfragen bleiben.")
+            tip("kürzer", "Ab Fortgeschritten kannst du den Teil zum Ausprobieren überspringen. Die Abfragen bleiben. In Basic läuft immer die ganze Lektion.")
             tip("neu", "Die ganze Lektion, wie gewohnt.")
         }
         Note(text: "Im Prototyp wirkt sich das nur auf Lektion 01 aus. Für die anderen siehst du das Ergebnis auf dem Pfad.")

@@ -5,6 +5,9 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- „Entdecken überspringen“ gibt es nur noch ab Fortgeschritten. In Basic-Abschnitten läuft jede Lektion vollständig, damit keine Frage zu etwas Unerklärtem kommt.
+
 ### Hinzugefügt
 - Signierte Manifeste (Ed25519): Die App lädt Inhalte nur, wenn `manifest.json.sig` zum Schlüssel in `CONTENT_SIGNING_KEY` passt. `tools/content-key.js` erzeugt Schlüssel und prüft Signaturen, `tools/publish-content.js --sign` signiert.
 - Release-Builds kennen den Signaturschlüssel der Inhalte; Debug lädt lokal weiter auch Unsigniertes.

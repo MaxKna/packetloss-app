@@ -91,7 +91,8 @@ final class SessionModel {
                 case "check":
                     guard idx == 0, let q = st.question else { continue }
                     let pl = engine.placeResult(section, lesson)
-                    if pl == nil { steps.append(.check(q)) } else if pl != "new" { steps.append(.offer) }
+                    // Basic: nie Erklärungen überspringen, darum dort kein Angebot aus der Einstufung
+                    if pl == nil { steps.append(.check(q)) } else if pl != "new" && Self.canSkip(C.sections[section]) { steps.append(.offer) }
                 case "explore.cardSearch": steps.append(.cardSearch(st))
                 case "explore.doubling": steps.append(.doubling(st))
                 case "name": steps.append(.name(st))
@@ -209,7 +210,13 @@ final class SessionModel {
         if i < steps.count { initStep() } else { finish() }
     }
 
+    /// Erklärungen überspringen nur außerhalb von Basic: In Basic wird alles Abgefragte vorher erklärt,
+    /// eine einzelne Einstufungsfrage deckt das nicht ab.
+    static func canSkip(_ s: Section?) -> Bool { (s?.level ?? "Basic") != "Basic" }
+    var canSkip: Bool { kind == .lesson && Self.canSkip(content.sections[section]) }
+
     func skipExplore() {
+        guard canSkip else { next(); return }
         boost = true
         steps = steps.enumerated().filter { $0.offset <= i || !$0.element.isExploreOrPredict }.map(\.element)
         next()
