@@ -16,12 +16,19 @@ final class SessionModel {
         case doubling(LessonStep)        // Verdopplungs-Test
         case name(LessonStep)            // Benennen
         case topology(LessonStep)        // Netzplan erkunden, optional Gerät antippen
+        case sort(LessonStep)            // in die richtige Reihenfolge bringen
+        case match(LessonStep)           // Paare zuordnen
+        case subnet(LessonStep)          // Subnetz-Rechner, optional mit Frage
+        case trace(LessonStep)           // einem Paket durch den Netzplan folgen
         case predict(Question)           // Vorhersage, wird nicht geplant
         case q(atom: String, v: Int, review: Bool, retry: Bool)
         case cp(Int)                     // Kurs-Einstufung, Frage i
 
         var isExploreOrPredict: Bool {
-            switch self { case .cardSearch, .doubling, .name, .predict, .topology: return true; default: return false }
+            switch self {
+            case .cardSearch, .doubling, .name, .predict, .topology, .sort, .match, .subnet, .trace: return true
+            default: return false
+            }
         }
         var isCheck: Bool { if case .check = self { return true }; return false }
     }
@@ -69,6 +76,31 @@ final class SessionModel {
     var askStarted = false
     var presses = 0
     var lastOpDouble = false
+    // Reihenfolge: Position → Index in `sortItems`
+    var sortOrder: [Int] = []
+    /// Ausgewählter Eintrag (Index in `sortItems`), den die Pfeile verschieben
+    var sortSel: Int?
+    /// Nach „Prüfen“ je Position, ob sie stimmt; verschwindet beim nächsten Verschieben
+    var sortMarks: [Bool]?
+    var sortSolved = false
+    // Zuordnen: Reihenfolge rechts (Paar-Indizes) und gebildete Paare links → rechts
+    var matchRight: [Int] = []
+    var matchLinks: [Int: Int] = [:]
+    var matchSel: Int?
+    /// Links-Einträge, deren Paar beim letzten Prüfen falsch war und gelöst wurde
+    var matchWrong: Set<Int> = []
+    var matchSolved = false
+    // Subnetz
+    var subPrefix = 24
+    var subMoved = false
+    var subSolved = false
+    /// Nutzbare Adressen beim letzten falschen Prüfen
+    var subMiss: Int?
+    // Paketweg
+    var hop = 0
+    /// Falsch angetipptes Gerät bei der Frage des aktuellen Hops
+    var hopMiss: String?
+    var hopSolved = false
 
     // Ergebnis
     var finished = false
@@ -97,6 +129,10 @@ final class SessionModel {
                 case "explore.doubling": steps.append(.doubling(st))
                 case "name": steps.append(.name(st))
                 case "topology" where !(st.nodes ?? []).isEmpty: steps.append(.topology(st))
+                case "sort" where (st.sortItems ?? []).count >= 2: steps.append(.sort(st))
+                case "match" where (st.pairs ?? []).count >= 2: steps.append(.match(st))
+                case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: steps.append(.subnet(st))
+                case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: steps.append(.trace(st))
                 case "predict": if let q = st.question { steps.append(.predict(q)) }
                 case "quiz":
                     for id in st.atoms ?? [] where !(C.atoms[id]?.qs.isEmpty ?? true) {
@@ -150,8 +186,28 @@ final class SessionModel {
             }
         case let .doubling(p): dn = p.start ?? 15; presses = 0; lastOpDouble = false
         case .topology: tapped = []; focusNode = nil; askPick = nil; askStarted = false
+        case let .sort(p):
+            let n = (p.sortItems ?? []).count
+            sortOrder = Self.shuffledNotIdentity(n); sortSel = nil; sortMarks = nil; sortSolved = false
+        case let .match(p):
+            let n = (p.pairs ?? []).count
+            matchRight = Self.shuffledNotIdentity(n); matchLinks = [:]; matchSel = nil; matchWrong = []; matchSolved = false
+        case let .subnet(p):
+            let r = Self.subnetRange(p)
+            subPrefix = Swift.min(Swift.max(p.prefix ?? 24, r.lowerBound), r.upperBound)
+            subMoved = false; subSolved = false; subMiss = nil
+        case .trace: hop = 0; hopMiss = nil; hopSolved = false
         default: break
         }
+    }
+
+    /// Gemischte Reihenfolge 0..<n, nie schon richtig (ab zwei Einträgen)
+    static func shuffledNotIdentity(_ n: Int) -> [Int] {
+        let id = Array(0..<n)
+        guard n >= 2 else { return id }
+        var p = id.shuffled()
+        while p == id { p = id.shuffled() }
+        return p
     }
 
     /// Höchstzahl Versuche beim Halbieren: ⌈log2(n + 1)⌉
@@ -258,6 +314,80 @@ final class SessionModel {
         tapped.insert(id); focusNode = id
     }
 
+    // Reihenfolge
+    func sortTap(_ item: Int) {
+        guard !sortSolved else { return }
+        sortSel = sortSel == item ? nil : item
+    }
+    /// Ausgewählten Eintrag um `by` Positionen verschieben (−1 hoch, +1 runter)
+    func sortMove(_ item: Int, by: Int) {
+        guard !sortSolved, let from = sortOrder.firstIndex(of: item) else { return }
+        let to = from + by
+        guard sortOrder.indices.contains(to) else { return }
+        sortOrder.swapAt(from, to)
+        sortSel = item; sortMarks = nil
+    }
+    func sortCheck() {
+        let marks = sortOrder.enumerated().map { $0.offset == $0.element }
+        sortMarks = marks; sortSel = nil
+        sortSolved = marks.allSatisfy { $0 }
+    }
+
+    // Zuordnen
+    func matchTapLeft(_ l: Int) {
+        guard !matchSolved else { return }
+        if matchLinks[l] != nil { matchLinks[l] = nil; matchSel = nil; return }
+        matchSel = matchSel == l ? nil : l
+    }
+    func matchTapRight(_ r: Int) {
+        guard !matchSolved else { return }
+        let owner = matchLinks.first { $0.value == r }?.key
+        if let l = matchSel {
+            if let owner { matchLinks[owner] = nil }
+            matchLinks[l] = r; matchWrong.remove(l); matchSel = nil
+        } else if let owner {
+            matchLinks[owner] = nil
+        }
+    }
+    var matchComplete: Bool { !matchRight.isEmpty && matchLinks.count == matchRight.count }
+    /// Falsche Paare werden markiert und gelöst
+    func matchCheck() {
+        let wrong = matchLinks.filter { $0.key != $0.value }.map(\.key)
+        for l in wrong { matchLinks[l] = nil }
+        matchWrong = Set(wrong); matchSel = nil
+        matchSolved = wrong.isEmpty && matchComplete
+    }
+
+    // Subnetz
+    static func subnetRange(_ p: LessonStep) -> ClosedRange<Int> {
+        let lo = Swift.min(Swift.max(p.minPrefix ?? 8, 1), 30)
+        let hi = Swift.min(Swift.max(p.maxPrefix ?? 30, lo), 30)
+        return lo...hi
+    }
+    func setPrefix(_ v: Int, in p: LessonStep) {
+        let r = Self.subnetRange(p)
+        let n = Swift.min(Swift.max(v, r.lowerBound), r.upperBound)
+        guard n != subPrefix else { return }
+        subPrefix = n; subMoved = true; subMiss = nil
+    }
+    func subnetCheck(_ p: LessonStep) {
+        guard let ask = p.subnetAsk else { return }
+        if subPrefix == ask.prefix { subSolved = true; subMiss = nil } else { subMiss = Subnet.usable(subPrefix) }
+    }
+
+    // Paketweg
+    func traceTap(_ id: String, in p: LessonStep) {
+        guard let ask = p.hops?[safe: hop]?.ask, !hopSolved else { return }
+        if id == ask.answer { hopSolved = true; hopMiss = nil } else { hopMiss = id }
+    }
+    /// Frage des aktuellen Hops beantwortet (oder keine da)
+    func hopClear(_ p: LessonStep) -> Bool { p.hops?[safe: hop]?.ask == nil || hopSolved }
+    func traceDone(_ p: LessonStep) -> Bool { hop >= (p.hops ?? []).count - 1 && hopClear(p) }
+    func traceNext(_ p: LessonStep) {
+        guard hopClear(p), hop < (p.hops ?? []).count - 1 else { return }
+        hop += 1; hopMiss = nil; hopSolved = false
+    }
+
     func doubleN() { dn = dn * 2 + 1; presses += 1; lastOpDouble = true }
     func jumpMillion() { dn = (1 << 20) - 1; presses += 1; lastOpDouble = false }
 
@@ -266,6 +396,10 @@ final class SessionModel {
         case .cardSearch: return found
         case .doubling: return presses > 0
         case let .topology(p): return topologyExplored(p) && (p.ask == nil || askPick != nil)
+        case .sort: return sortSolved
+        case .match: return matchSolved
+        case let .subnet(p): return p.subnetAsk == nil ? subMoved : subSolved
+        case let .trace(p): return traceDone(p)
         default: return true
         }
     }

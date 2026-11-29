@@ -39,40 +39,7 @@ struct TopologyView: View {
     // MARK: Plan
 
     var diagram: some View {
-        GeometryReader { g in
-            let pt = { (n: LessonStep.Node) -> CGPoint in Self.point(n, in: g.size) }
-            ZStack {
-                // Verbindungen
-                Canvas { ctx, _ in
-                    for l in step.links ?? [] {
-                        guard let a = node(l.a), let b = node(l.b) else { continue }
-                        var p = Path(); p.move(to: pt(a)); p.addLine(to: pt(b))
-                        let style = StrokeStyle(lineWidth: l.style == "vpn" ? 2.5 : 1.6, lineCap: .round,
-                                                dash: l.style == "wifi" ? [4, 4] : [])
-                        ctx.stroke(p, with: .color(l.style == "vpn" ? color : K.line2), style: style)
-                        if let label = l.label {
-                            // Beschriftung mittig auf der Linie, mit Hintergrund, damit sie lesbar bleibt
-                            let mid = CGPoint(x: (pt(a).x + pt(b).x) / 2, y: (pt(a).y + pt(b).y) / 2)
-                            let t = ctx.resolve(Text(label).font(.mono(9.5)).foregroundColor(K.muted))
-                            let sz = t.measure(in: CGSize(width: 200, height: 40))
-                            let box = CGRect(x: mid.x - sz.width / 2 - 3, y: mid.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2)
-                            ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(K.surface))
-                            ctx.draw(t, at: mid, anchor: .center)
-                        }
-                    }
-                }
-                // Geräte
-                ForEach(nodes, id: \.id) { n in
-                    nodeButton(n).position(pt(n))
-                }
-            }
-        }
-    }
-
-    /// Relative Koordinaten (0…1) auf die Fläche abbilden, mit Rand für Symbol und Beschriftung
-    static func point(_ n: LessonStep.Node, in size: CGSize) -> CGPoint {
-        let padX: CGFloat = 36, padY: CGFloat = 30
-        return CGPoint(x: padX + CGFloat(n.x) * (size.width - 2 * padX), y: padY + CGFloat(n.y) * (size.height - 2 * padY))
+        NetPlan(nodes: nodes, links: step.links ?? [], color: color) { n in nodeButton(n) }
     }
 
     func nodeButton(_ n: LessonStep.Node) -> some View {
@@ -86,16 +53,8 @@ struct TopologyView: View {
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.15)) { S.tapNode(n.id, in: step) }
         } label: {
-            VStack(spacing: 2) {
-                DeviceGlyph(kind: n.kind, color: K.ink, accent: color)
-                    .frame(width: 46, height: 30)
-                    .padding(4)
-                    .background(isAnswer ? K.okSoft : wrongPick ? K.badSoft : K.bg, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ring, lineWidth: isFocus || isAnswer || wrongPick ? 2 : 1))
-                Text(n.label).font(.mono(9.5, .medium)).foregroundStyle(K.ink2).lineLimit(1).fixedSize()
-                    .padding(.horizontal, 3)
-                    .background(K.surface, in: RoundedRectangle(cornerRadius: 3))
-            }
+            NodeBox(node: n, color: color, ring: ring, fill: isAnswer ? K.okSoft : wrongPick ? K.badSoft : K.bg,
+                    thick: isFocus || isAnswer || wrongPick)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!answered)
@@ -139,6 +98,100 @@ struct TopologyView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(K.sunk, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
+/// Zeichnet einen Netzplan (Schritte „topology“ und „trace“): Verbindungen, Geräte und optional
+/// eine hervorgehobene Verbindung samt Paket-Punkt. Wie die Geräte aussehen und reagieren, bestimmt `node`.
+struct NetPlan<N: View>: View {
+    let nodes: [LessonStep.Node]
+    let links: [LessonStep.Link]
+    let color: Color
+    /// Hervorgehobene Verbindung (Richtung egal)
+    var hot: (String, String)?
+    /// Gerät, an dem der Paket-Punkt sitzt
+    var packet: String?
+    let node: (LessonStep.Node) -> N
+
+    init(nodes: [LessonStep.Node], links: [LessonStep.Link], color: Color, hot: (String, String)? = nil, packet: String? = nil,
+         @ViewBuilder node: @escaping (LessonStep.Node) -> N) {
+        self.nodes = nodes; self.links = links; self.color = color; self.hot = hot; self.packet = packet; self.node = node
+    }
+
+    private func find(_ id: String?) -> LessonStep.Node? { nodes.first { $0.id == id } }
+    private func isHot(_ l: LessonStep.Link) -> Bool {
+        guard let hot else { return false }
+        return (l.a == hot.0 && l.b == hot.1) || (l.a == hot.1 && l.b == hot.0)
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let pt = { (n: LessonStep.Node) -> CGPoint in Self.point(n, in: g.size) }
+            ZStack {
+                // Verbindungen
+                Canvas { ctx, _ in
+                    for l in links {
+                        guard let a = find(l.a), let b = find(l.b) else { continue }
+                        var p = Path(); p.move(to: pt(a)); p.addLine(to: pt(b))
+                        let hl = isHot(l)
+                        let style = StrokeStyle(lineWidth: hl ? 3.5 : l.style == "vpn" ? 2.5 : 1.6, lineCap: .round,
+                                                dash: l.style == "wifi" ? [4, 4] : [])
+                        ctx.stroke(p, with: .color(hl || l.style == "vpn" ? color : K.line2), style: style)
+                        if let label = l.label {
+                            // Beschriftung mittig auf der Linie, mit Hintergrund, damit sie lesbar bleibt
+                            let mid = CGPoint(x: (pt(a).x + pt(b).x) / 2, y: (pt(a).y + pt(b).y) / 2)
+                            let t = ctx.resolve(Text(label).font(.mono(9.5)).foregroundColor(K.muted))
+                            let sz = t.measure(in: CGSize(width: 200, height: 40))
+                            let box = CGRect(x: mid.x - sz.width / 2 - 3, y: mid.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2)
+                            ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(K.surface))
+                            ctx.draw(t, at: mid, anchor: .center)
+                        }
+                    }
+                }
+                // Geräte
+                ForEach(nodes, id: \.id) { n in
+                    node(n).position(pt(n))
+                }
+                // Paket
+                if let n = find(packet) {
+                    let p = pt(n)
+                    Circle().fill(color)
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(K.surface, lineWidth: 2))
+                        .position(x: p.x + 27, y: p.y - 22)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    /// Relative Koordinaten (0…1) auf die Fläche abbilden, mit Rand für Symbol und Beschriftung
+    static func point(_ n: LessonStep.Node, in size: CGSize) -> CGPoint {
+        let padX: CGFloat = 36, padY: CGFloat = 30
+        return CGPoint(x: padX + CGFloat(n.x) * (size.width - 2 * padX), y: padY + CGFloat(n.y) * (size.height - 2 * padY))
+    }
+}
+
+/// Gerät im Netzplan: Piktogramm im Rahmen, darunter die Beschriftung
+struct NodeBox: View {
+    let node: LessonStep.Node
+    let color: Color
+    let ring: Color
+    let fill: Color
+    let thick: Bool
+
+    var body: some View {
+        VStack(spacing: 2) {
+            DeviceGlyph(kind: node.kind, color: K.ink, accent: color)
+                .frame(width: 46, height: 30)
+                .padding(4)
+                .background(fill, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ring, lineWidth: thick ? 2 : 1))
+            Text(node.label).font(.mono(9.5, .medium)).foregroundStyle(K.ink2).lineLimit(1).fixedSize()
+                .padding(.horizontal, 3)
+                .background(K.surface, in: RoundedRectangle(cornerRadius: 3))
         }
     }
 }
