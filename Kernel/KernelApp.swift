@@ -49,6 +49,18 @@ struct RootView: View {
         .fullScreenCover(item: Binding(get: { E.session.map(SessionBox.init) }, set: { if $0 == nil { E.session = nil } })) { box in
             SessionView(S: box.model).environment(engine)
         }
+        // Tagesbudget: Hinweis statt Sperre beim Start einer neuen Lektion
+        .alert("Für heute hast du genug Neues",
+               isPresented: Binding(get: { E.budgetHint != nil }, set: { if !$0 { E.budgetHint = nil } }),
+               presenting: E.budgetHint) { h in
+            Button("Trotzdem weiter") { engine.startSession(.lesson, topic: h.section, lesson: h.lesson, force: true) }
+            if h.due > 0 {
+                Button("Wiederholen") { engine.startSession(.review) }
+            }
+            Button("Später", role: .cancel) {}
+        } message: { h in
+            Text(BudgetText.message(newToday: h.newToday, due: h.due))
+        }
         .onChange(of: phase) { _, p in
             guard p == .active else { return }
             engine.now = .now; engine.reload()
@@ -168,5 +180,15 @@ struct TabPage<Content: View>: View {
             }
         }
         .background(K.bg)
+    }
+}
+
+/// Texte zum Tagesbudget
+enum BudgetText {
+    static func message(newToday n: Int, due m: Int) -> String {
+        let what = n == 1 ? "ein neues Konzept" : "\(n) neue Konzepte"
+        var s = "Du hast heute schon \(what) gelernt. Morgen sitzt Neues besser."
+        if m > 0 { s += " Erst \(m) \(m == 1 ? "Wiederholung" : "Wiederholungen")?" }
+        return s
     }
 }

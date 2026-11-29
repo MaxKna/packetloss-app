@@ -9,6 +9,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label2(text: "heute · git log --graph")
                 GitGraph()
+                budget
             }
             running
             HStack {
@@ -18,6 +19,15 @@ struct TodayView: View {
                 MonoLink(text: "tag vorspulen →") { E.advanceDay() }
             }
         }
+    }
+
+    /// Tagesbudget für neue Atome, dezent
+    var budget: some View {
+        let n = E.newToday
+        return (Text("neu heute ").font(.mono(11.5)).foregroundStyle(K.faint)
+            + Text(E.demoMode ? "\(n)" : "\(n)/\(E.newBudget)").font(.mono(11.5, .medium)).foregroundStyle(K.muted)
+            + Text(E.demoMode ? " · demo" : "").font(.mono(11.5)).foregroundStyle(K.faint))
+            .accessibilityLabel(E.demoMode ? "Neu heute: \(n), Demo-Modus" : "Neu heute: \(n) von \(E.newBudget)")
     }
 
     /// Laufende Abschnitte nur als kurze Links in den Tab „Kurse“.
@@ -187,7 +197,8 @@ struct GitGraph: View {
         }
         let s = C.section(t.sec ?? ""), L = s.lessons[safe: t.i ?? 0] ?? Lesson(t: nil, k: "", min: 0)
         return ("\(Fmt.pad((t.i ?? 0) + 1)) · \(L.t ?? "In Arbeit")",
-                t.locked ? "lektion · \(t.note ?? "")" : "lektion · \(s.name.lowercased()) · \(L.min) min")
+                t.locked ? "lektion · \(t.note ?? "")"
+                : "lektion · \(s.name.lowercased()) · " + (t.note ?? "\(L.min) min"))
     }
 
     func refText(_ s: String, _ c: Color) -> AttributedString {

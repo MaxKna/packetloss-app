@@ -254,11 +254,11 @@ struct SectionDetail: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                Label2(text: "lektionen · eine pro tag")
+                Label2(text: "lektionen")
                 if s.allReal { LessonRail(sid: sid, color: c, openRow: $openRow) }
                 else { Note(text: "\(s.lessons.count) Lektionen werden gerade erstellt.") }
                 if sid == "bigo" {
-                    Note(text: "Im Prototyp ist nur Lektion 01 spielbar. Später wird jede Lektion frühestens am Tag nach der vorherigen frei.")
+                    Note(text: "Im Prototyp ist nur Lektion 01 spielbar.")
                 }
             }
         }
@@ -289,11 +289,12 @@ struct SectionDetail: View {
             } else {
                 Text("Alle Lektionen erledigt. Die Konzepte sind in der Wiederholung.").font(.sans(15))
             }
-            if let n = next, playable, E.lockedToday(sid, n) {
-                Text("ab morgen frei · eine lektion pro tag").font(.mono(12)).foregroundStyle(K.muted)
-            } else if let n = next, playable {
+            if let n = next, playable {
                 Button("Lektion \(Fmt.pad(n + 1)) starten →") { E.startSession(.lesson, topic: sid, lesson: n) }
                     .kButton(.path(c), small: true, full: false)
+                if E.overBudget(sid, n) {
+                    Text("tagesbudget erreicht · neu heute \(E.newToday)/\(E.newBudget)").font(.mono(12)).foregroundStyle(K.muted)
+                }
             } else if let f = s.firstPlayable {
                 Button("Lektion \(Fmt.pad(f + 1)) nochmal üben →") { E.startSession(.lesson, topic: sid, lesson: f) }
                     .kButton(.outline, small: true, full: false)
@@ -381,11 +382,10 @@ struct LessonRail: View {
     func detail(i: Int, ns: NodeState, L: Lesson) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !L.k.isEmpty { Text(L.k).font(.sans(14)).foregroundStyle(K.ink2) }
-            if E.lockedToday(sid, i), ns == .current {
-                Text("status: ab morgen frei · eine lektion pro tag").font(.mono(12)).foregroundStyle(K.muted)
-            } else if E.C.section(sid).isPlayable(i), ns != .locked {
+            if E.C.section(sid).isPlayable(i), ns != .locked {
                 let known = E.placeResult(sid, i) == "known", learned = E.lessonLearned(sid, i)
-                Text(known ? "status: laut einstufung bekannt" : learned ? "status: erledigt" : "status: bereit").font(.mono(12)).foregroundStyle(K.muted)
+                Text(known ? "status: laut einstufung bekannt" : learned ? "status: erledigt"
+                     : E.overBudget(sid, i) ? "status: bereit · tagesbudget erreicht" : "status: bereit").font(.mono(12)).foregroundStyle(K.muted)
                 HStack(spacing: 14) {
                     Button((known ? "Trotzdem ansehen" : learned ? "Nochmal üben" : "Starten") + " →") { E.startSection(.lesson, section: sid, lesson: i) }
                         .kButton(.path(color), small: true, full: false)

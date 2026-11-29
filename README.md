@@ -68,6 +68,16 @@ Branches, Commit-Stil, Versionierung von App, Inhalten und Datenmodell sowie der
 - Einstufung „bekannt“: S = 7, das entspricht Stufe 3.
 - Bewertet wird nur der erste Versuch. Falsche Antworten kommen in derselben Session in einer anderen Variante wieder.
 
+## Regeln
+
+- Lektionen eines Abschnitts kommen der Reihe nach. Gesperrt sind nur Lektionen, die noch nicht gebaut sind (ohne Inhalt) oder deren Vorgänger offen ist. Gelernte Lektionen lassen sich jederzeit üben.
+- **Tagesbudget für neue Atome:** Standard 12, einstellbar unter Einstellungen → Lernen (6, 12, 20, 30), pro Gerät gespeichert, nicht synchronisiert.
+  - „Neu heute“ zählt die Atome, deren erstes Ereignis überhaupt eine Bewertung von heute ist. Einstufung („bekannt“) und Startwerte sind kein neuer Stoff.
+  - Neue Atome einer Lektion sind die Atome ihrer quiz-Schritte ohne Lernstand.
+  - Startet man eine noch nicht gelernte Lektion, obwohl heute schon Neues dazukam und Neu heute plus die neuen Atome der Lektion das Budget überschreiten, kommt ein Hinweis statt einer Sperre: „Trotzdem weiter“, „Wiederholen“ (nur wenn etwas fällig ist) oder „Später“. Die erste Lektion des Tages und das Üben gelernter Lektionen lösen nie einen Hinweis aus.
+  - „Heute“ zeigt dezent „neu heute n/budget“; über dem Budget trägt die nächste Lektion die Notiz „tagesbudget erreicht“ und bleibt antippbar.
+- **Demo-Modus** (Einstellungen → Lernen, pro Gerät, Standard aus): kein Tagesbudget, also nie ein Hinweis. Scheduler, Bewertung und Streak bleiben gleich.
+
 ## Schrift
 
 Die App nutzt IBM Plex, sobald `IBMPlexSans-*.ttf` und `IBMPlexMono-*.ttf` (Regular, Medium, SemiBold, Bold) unter `Kernel/Resources/Fonts/` liegen. Sie sind eingebunden (Lizenz: SIL OFL, `OFL.txt`). Fehlen sie, nimmt die App SF und SF Mono.

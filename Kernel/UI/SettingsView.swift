@@ -15,6 +15,7 @@ struct SettingsView: View {
                 Eyebrow(text: "\(Fmt.int(E.state.xp)) xp gesamt · tagesziel \(Engine.goal) xp")
                 Text("Einstellungen").font(.sans(26, .semibold)).tracking(-0.5)
             }
+            learnSection
             if !E.C.langs.isEmpty { VStack(alignment: .leading, spacing: 10) {
                 Label2(text: "programmiersprachen")
                 Note(text: "Code erscheint in den Sprachen, die du auswählst. Bei mehreren schaltest du in jeder Aufgabe um. Die Konzepte sind überall gleich. Lektion 01 bis 03 von O-Klassen kommen ohne Code aus.")
@@ -76,6 +77,46 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
+    /// Lernen: Tagesbudget für neue Atome und Demo-Modus, pro Gerät
+    var learnSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label2(text: "lernen")
+            Text("Tagesbudget für Neues").font(.sans(15, .semibold))
+            Note(text: "So viele neue Konzepte nimmst du dir pro Tag vor. Darüber fragt die App beim Start einer neuen Lektion kurz nach. Üben und Wiederholen zählen nicht.")
+            HStack(spacing: 8) {
+                ForEach(Engine.budgetOptions, id: \.self) { n in
+                    let on = E.newBudget == n
+                    Button {
+                        Haptic.tap()
+                        E.setNewBudget(n)
+                    } label: {
+                        Text("\(n)").font(.mono(13))
+                            .foregroundStyle(on ? K.bg : K.ink)
+                            .frame(minWidth: 28)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(on ? K.ink : K.surface, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? K.ink : K.line2))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(n) neue Konzepte pro Tag")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .opacity(E.demoMode ? 0.5 : 1)
+            Toggle(isOn: Binding(get: { E.demoMode }, set: { E.setDemoMode($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Demo-Modus").font(.sans(15, .semibold))
+                    Text("Unbegrenzt neue Lektionen, zum Ausprobieren und Vorführen.").font(.sans(13)).foregroundStyle(K.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(K.accent)
+            .padding(14)
+            .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+        }
+    }
+
     /// Add-ons: Branchen- oder Firmenwissen, das bestehende Lernpfade ergänzt
     @ViewBuilder var addonSection: some View {
         if !E.C.addons.isEmpty {
