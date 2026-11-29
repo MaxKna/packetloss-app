@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(ContentUpdater.self) private var U
     @State private var langWarn = false
     @State private var confirmReset = false
+    @State private var confirmRemove = false
 
     var body: some View {
         let tips = E.state.langs.filter { E.C.tips[$0] != nil }
@@ -65,6 +66,9 @@ struct SettingsView: View {
                 Note(text: "Simulierter Tag \(E.day + 1). Vorspulen lässt Wiederholungen fällig werden.", mono: false)
             }
         }
+        .confirmationDialog("Heruntergeladene Inhalte aller Quellen entfernen?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Entfernen", role: .destructive) { Task { await U.removeDownloads(); E.applyContentUpdate() } }
+        }
         .confirmationDialog("Alle Daten zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Zurücksetzen", role: .destructive) { E.reset() }
         }
@@ -122,7 +126,7 @@ extension SettingsView {
                 .kButton(.outline, small: true, full: false)
                 .disabled(U.status == .checking || U.baseURL == nil)
                 if C.hasDownloads {
-                    Button("Auf App-Version zurück") { U.removeDownloads(); E.applyContentUpdate() }
+                    Button("Auf App-Version zurück") { confirmRemove = true }
                         .kButton(.outline, small: true, full: false)
                 }
             }

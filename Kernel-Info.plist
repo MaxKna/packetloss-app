@@ -8,6 +8,8 @@
 	</array>
 	<key>ContentBaseURL</key>
 	<string>$(CONTENT_BASE_URL)</string>
+	<key>ContentSigningKey</key>
+	<string>$(CONTENT_SIGNING_KEY)</string>
 	<key>ContentSources</key>
 	<array>
 		<string>core</string>

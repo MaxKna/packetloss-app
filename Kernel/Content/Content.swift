@@ -288,15 +288,23 @@ struct ContentSource {
 /// und Download. Eine Quelle, die nicht zu den übrigen passt, fällt als Ganzes weg, statt die App zu gefährden.
 /// `reload()` tauscht den Inhalt nach einem Download aus.
 final class Content {
-    private(set) static var shared = Content.load()
+    private(set) static var shared: Content = {
+        // Vor dem ersten Lesen einen unterbrochenen Tausch zurücknehmen
+        _ = try? DownloadSwap.standard.recover()
+        return load()
+    }()
 
     /// Geladene Quellen in der Reihenfolge, in der sie zusammengesetzt wurden
     struct SourceInfo: Hashable, Identifiable {
         var id: String; var version: Int; var origin: ContentSource.Origin; var isSample: Bool; var packs: Int
     }
     private(set) var sources: [SourceInfo] = []
-    /// Quellen, die nicht geladen wurden, mit Grund
-    private(set) var rejected: [String: String] = [:]
+    /// Abgelehnte Stände mit Grund
+    private(set) var skipped: [String: [ContentSource.Origin: String]] = [:]
+    /// Quellen, von denen kein Stand geladen wurde. Ein kaputter Download neben einem guten Stand in der App zählt nicht.
+    var rejected: [String: String] {
+        skipped.filter { source($0.key) == nil }.compactMapValues { $0[.download] ?? $0[.bundle] }
+    }
 
     private(set) var atoms: [String: Atom] = [:]
     private(set) var atomOrder: [String] = []
@@ -329,22 +337,30 @@ final class Content {
         }.sorted()
     }
 
-    /// Alle lesbaren Stände. `staged` ersetzt den Download einer Quelle, um ihn vor der Übernahme zu prüfen.
-    static func candidates(staged: (id: String, dir: URL)? = nil) -> [ContentSource] {
-        var out: [ContentSource] = []
-        for id in sourceIds(in: bundleDir) {
-            if let s = try? ContentSource(dir: bundleDir!.appendingPathComponent(id), id: id, origin: .bundle) { out.append(s) }
+    /// Gelesene Stände und, für unlesbare, der Grund
+    struct Candidates {
+        var sources: [ContentSource] = []
+        var unreadable: [(id: String, origin: ContentSource.Origin, reason: String)] = []
+        mutating func read(_ dir: URL, _ id: String, _ origin: ContentSource.Origin) {
+            do { sources.append(try ContentSource(dir: dir, id: id, origin: origin)) }
+            catch let e as ContentSource.Invalid { unreadable.append((id, origin, e.reason)) }
+            catch { unreadable.append((id, origin, "nicht lesbar")) }
         }
-        for id in sourceIds(in: downloadDir) where id != staged?.id {
-            if let s = try? ContentSource(dir: downloadDir.appendingPathComponent(id), id: id, origin: .download) { out.append(s) }
-        }
-        if let staged, let s = try? ContentSource(dir: staged.dir, id: staged.id, origin: .download) { out.append(s) }
+    }
+
+    /// Alle Stände. `staged` ersetzt Downloads einzelner Quellen, um sie vor der Übernahme zu prüfen.
+    static func candidates(staged: [String: URL] = [:]) -> Candidates {
+        var out = Candidates()
+        for id in sourceIds(in: bundleDir) { out.read(bundleDir!.appendingPathComponent(id), id, .bundle) }
+        for id in sourceIds(in: downloadDir) where staged[id] == nil { out.read(downloadDir.appendingPathComponent(id), id, .download) }
+        for (id, dir) in staged.sorted(by: { $0.key < $1.key }) { out.read(dir, id, .download) }
         return out
     }
 
     /// Setzt die Quellen zusammen: erst die mit Lernpfaden, dann reine Add-ons, jeweils nach Kennung.
     /// Passt der neueste Stand einer Quelle nicht, kommt der nächstältere zum Zug. Beispiele nur ersatzweise.
-    init(candidates: [ContentSource]) {
+    init(candidates: Candidates) {
+        for u in candidates.unreadable { skipped[u.id, default: [:]][u.origin] = u.reason }
         func add(_ list: [ContentSource]) {
             let byId = Dictionary(grouping: list, by: \.id)
             let order = byId.keys.sorted {
@@ -355,14 +371,14 @@ final class Content {
                 // Bei gleicher Version gewinnt der Stand aus der App
                 let versions = byId[id]!.sorted { ($0.manifest.version, $0.origin == .bundle ? 1 : 0) > ($1.manifest.version, $1.origin == .bundle ? 1 : 0) }
                 for s in versions {
-                    if let reason = problem(s) { rejected[id] = reason; continue }
-                    merge(s); rejected[id] = nil
+                    if let reason = problem(s) { skipped[id, default: [:]][s.origin] = reason; continue }
+                    merge(s)
                     break
                 }
             }
         }
-        add(candidates.filter { !$0.isSample })
-        if paths.isEmpty { add(candidates.filter(\.isSample)) }
+        add(candidates.sources.filter { !$0.isSample })
+        if paths.isEmpty { add(candidates.sources.filter(\.isSample)) }
         precondition(!paths.isEmpty, "Kein lesbarer Inhalt in Content.bundle, auch kein Beispielinhalt")
     }
 
@@ -420,7 +436,8 @@ final class Content {
     }
 
     func source(_ id: String) -> SourceInfo? { sources.first { $0.id == id } }
-    var hasDownloads: Bool { sources.contains { $0.origin == .download } }
+    /// Auch abgelehnte Downloads, damit sie sich entfernen lassen
+    var hasDownloads: Bool { sources.contains { $0.origin == .download } || skipped.values.contains { $0[.download] != nil } }
 
     var sample: CodeByLang { code["SAMPLE"] ?? [:] }
     /// Lektionen von O-Klassen (für Texte, die sich darauf beziehen)
