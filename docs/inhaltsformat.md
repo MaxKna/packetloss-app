@@ -201,9 +201,202 @@ Einem Paket folgen. `nodes` und `links` sind genau wie bei `topology` (gleiche P
 - Hat ein Hop `ask`, muss vor dem Weitergehen das Gerät `ask.answer` angetippt werden.
 - Nach dem letzten Hop erscheint `explain`.
 
+## Schritte ab App 0.7.0: fill, bugline, stepper, gitgraph, sequence, estimate
+
+Sechs weitere Erkunden-Schritte. Wie die Schritte ab 0.5.0 werden sie nicht bewertet, fallen ab Fortgeschritten beim Überspringen weg und lassen beliebig viele Versuche zu; „Weiter“ ist erst aktiv, wenn die Aufgabe gelöst ist.
+
+- Gemeinsame Felder: `type`, `title`, `lead`, optional `note`. `explain` ist bei allen sechs Pflicht und erscheint nach dem Lösen.
+- **Lösung zeigen:** Nach 2 falschen „Prüfen“ in einem Schritt erscheint neben „Prüfen“ der Knopf „Lösung zeigen“. Er setzt die richtige Lösung ein, zeigt `explain` und macht „Weiter“ aktiv (bei `stepper` je Frame, bei `estimate` stellt er den Regler auf `answer`).
+- Ältere Apps überspringen diese Typen. Wer sie nutzt, setzt im Manifest `minApp` auf mindestens `"0.7.0"`, sonst meldet die Prüfung einen Fehler.
+- Code (`fill`, `bugline`, `stepper`) erscheint in Mono mit Zeilennummern, ohne Umbruch. `lang` (optional) ist nur ein Etikett und einer von `pseudo`, `py`, `js`, `java`, `ts`, `go`, `cs`, `sql`, `bash`, `text`, `yaml`, `http`, `hl7`. Ein Schritt hat genau eine Sprache.
+- Backticks werden wörtlich angezeigt. Erlaubt sind sie nur in `code`, `commands`, `tiles`, `fix` und in den Werten von `stepper` (`values`, `ask.options`, `ask.answer`). In allen anderen Texten (`title`, `lead`, `note`, `explain`, `hint`, `notes`, `text`, `stack`, `why`, `prompt`, `unit`, `msg`, `label`, `lane`, Branch- und Variablennamen) sind sie ein Fehler.
+- Anzahlen und Längen in den Regeln unten gelten einschließlich der Grenzen. Zeilen zählen ab 1, `code` wird an `\n` geteilt.
+
+### Schritt „fill“
+
+Code-Lücke. Die Lücken stehen als `{{id}}` im Code und werden mit Kacheln gefüllt; jede Kachel ist beliebig oft verwendbar. „Prüfen“ markiert richtige Lücken, leert falsche und zeigt deren `hint`.
+
+```json
+{
+  "type": "fill",
+  "title": "Die Abbruchbedingung",
+  "lead": "Setz die fehlenden Teile ein.",
+  "lang": "py",
+  "code": "def fak(n):\n    if n {{a}} 1:\n        return 1\n    return n * fak({{b}})",
+  "blanks": [
+    { "id": "a", "answer": "<=", "hint": "Auch fak(0) soll enden." },
+    { "id": "b", "answer": "n - 1" }
+  ],
+  "tiles": ["<=", ">=", "n - 1", "n + 1", "n"],
+  "explain": "Ohne Abbruch ruft sich fak endlos selbst auf."
+}
+```
+
+- `code` hat 1 bis 15 Zeilen und 1 bis 5 Lücken. Eine Lücken-id besteht aus a–z und 0–9 und steht genau einmal im Code.
+- `blanks` deckt genau die Lücken im Code ab: jede mit `id` und `answer`, `hint` optional. IDs sind eindeutig.
+- `tiles` hat 3 bis 8 eindeutige Texte. Jede `answer` ist darunter, mindestens eine Kachel ist keine Antwort.
+
+### Schritt „bugline“
+
+Fehlerzeile finden. Eine Zeile antippen, „Prüfen“. Falsch: der Hinweis aus `notes` oder „Diese Zeile ist in Ordnung.“. Richtig: `fix` als „So stimmt es:“ und `explain`.
+
+```json
+{
+  "type": "bugline",
+  "title": "Wo ist der Fehler?",
+  "lead": "Die Schleife soll alle Werte addieren. Tipp die fehlerhafte Zeile an.",
+  "lang": "py",
+  "code": "summe = 0\nfor i in range(1, len(werte)):\n    summe += werte[i]\nprint(summe)",
+  "answer": 2,
+  "notes": {
+    "1": "Mit 0 anzufangen ist richtig: Noch nichts addiert.",
+    "3": "Addieren ist richtig – nur welche i kommen hier an?"
+  },
+  "fix": "for i in range(len(werte)):",
+  "explain": "range(1, …) beginnt bei Index 1, werte[0] fehlt in der Summe."
+}
+```
+
+- `code` hat 2 bis 15 Zeilen, `answer` ist eine Zeilennummer darin.
+- `notes` (optional, sonst Warnung) ordnet Zeilennummern als Text (`"1"`) einen Hinweis zu; jede Nummer liegt im Code.
+- `fix` (optional) ist die korrigierte Zeile.
+
+### Schritt „stepper“
+
+Code Schritt für Schritt. Jeder Frame hebt eine Zeile hervor und zeigt die Variablen als Tabelle, geänderte Werte hervorgehoben. „Zurück“ und „Nächster Schritt“ blättern. Ein Frame mit `ask` zeigt den Wert als „?“ mit Optionen; weiter geht es erst nach der richtigen Wahl.
+
+```json
+{
+  "type": "stepper",
+  "title": "Die Summe wächst",
+  "lead": "Geh den Code Zeile für Zeile durch.",
+  "lang": "py",
+  "code": "summe = 0\nfor x in [3, 5, 2]:\n    summe += x",
+  "vars": ["x", "summe"],
+  "frames": [
+    { "line": 1, "values": { "x": "–", "summe": "0" }, "text": "summe beginnt bei 0." },
+    { "line": 3, "values": { "x": "3", "summe": "3" } },
+    { "line": 3, "values": { "x": "5", "summe": "8" },
+      "ask": { "var": "summe", "options": ["5", "8", "15"], "answer": "8" } },
+    { "line": 3, "values": { "x": "2", "summe": "10" },
+      "ask": { "var": "summe", "options": ["2", "10", "12"], "answer": "10", "why": "8 + 2 = 10" } }
+  ],
+  "explain": "Die Variable trägt das Zwischenergebnis von Runde zu Runde."
+}
+```
+
+- `code` ist optional (ohne Code nur die Tabelle, etwa für eine Warteschlange) und hat dann 1 bis 15 Zeilen. Mit Code braucht jeder Frame `line` (eine Zeile des Codes), ohne Code ist `line` ein Fehler.
+- `vars` hat 1 bis 5 eindeutige Namen. `frames` hat 2 bis 12 Einträge.
+- `values` hat in jedem Frame genau die Schlüssel aus `vars`, jeder Wert ist Text („–“ für noch nicht belegt).
+- `text` (Kommentar) und `stack` (Liste von Texten, oberstes zuletzt) sind optional.
+- Mindestens ein Frame hat `ask`: `var` steht in `vars`, `options` hat 2 bis 4 eindeutige Texte, `answer` steht unter `options` und ist gleich `values[var]` desselben Frames. `why` ist optional.
+
+### Schritt „gitgraph“
+
+Ein Git-Graph vor und nach Befehlen. Mit `options` ist es eine Vorhersage: Jede Option ist ein kleiner Graph als Karte, „Prüfen“ zeigt bei falscher Wahl deren `why`. Ohne `options` zeigt der Knopf „Ausführen“ den Graphen `after`.
+
+```json
+{
+  "type": "gitgraph",
+  "title": "Was macht der Merge?",
+  "lead": "Du stehst auf main und mergst feature.",
+  "before": {
+    "commits": [
+      { "id": "A", "lane": "main" },
+      { "id": "B", "lane": "main", "parents": ["A"] },
+      { "id": "C", "lane": "feature", "parents": ["A"], "msg": "Login-Seite" }
+    ],
+    "refs": { "main": "B", "feature": "C" },
+    "head": "main"
+  },
+  "commands": ["git merge feature"],
+  "options": [
+    {
+      "id": "o1",
+      "graph": {
+        "commits": [
+          { "id": "A", "lane": "main" },
+          { "id": "B", "lane": "main", "parents": ["A"] },
+          { "id": "C", "lane": "feature", "parents": ["A"], "msg": "Login-Seite" },
+          { "id": "M", "lane": "main", "parents": ["B", "C"] }
+        ],
+        "refs": { "main": "M", "feature": "C" },
+        "head": "main"
+      }
+    },
+    {
+      "id": "o2",
+      "graph": {
+        "commits": [
+          { "id": "A", "lane": "main" },
+          { "id": "B", "lane": "main", "parents": ["A"] },
+          { "id": "C'", "lane": "main", "parents": ["B"], "msg": "Login-Seite" }
+        ],
+        "refs": { "main": "C'", "feature": "C'" },
+        "head": "main"
+      },
+      "why": "So sähe ein Rebase aus, nicht ein Merge."
+    }
+  ],
+  "answer": "o1",
+  "explain": "Der Merge-Commit M hat zwei Eltern: B und C."
+}
+```
+
+- Ein Graph hat `commits` in zeitlicher Reihenfolge, 1 bis 10. Jeder Commit hat eine eindeutige `id` mit höchstens 4 Zeichen (`A`, `C'`, `M`) und eine `lane` (Spur, von oben nach unten in Reihenfolge des ersten Auftretens). `parents` hat 0 bis 2 verschiedene ids von Commits, die vorher stehen. `msg` (optional) hat höchstens 20 Zeichen.
+- `refs` (optional) ordnet Branch-Namen einen vorhandenen Commit zu. `head` ist Pflicht: ein Branch aus `refs` oder eine Commit-id (detached).
+- `commands` hat 1 bis 4 Zeilen, angezeigt mit „$ “ davor.
+- Mit `options`: 2 bis 4, jede mit eindeutiger `id` und gültigem `graph`. `answer` ist eine dieser ids. `why` gehört nur an falsche Optionen (Fehler an der richtigen, Warnung, wenn es an einer falschen fehlt). `after` gibt es dann nicht.
+- Ohne `options`: `after` (ein gültiger Graph) ist Pflicht, `answer` gibt es dann nicht.
+
+### Schritt „sequence“
+
+Ablaufdiagramm. Akteure stehen oben mit Lebenslinien, Nachrichten werden aus einem gemischten Vorrat auf die Plätze von oben nach unten gelegt. „Prüfen“ (wenn alle liegen) schickt ab der ersten falschen Position alle nicht fixen Nachrichten zurück in den Vorrat.
+
+```json
+{
+  "type": "sequence",
+  "title": "Der TLS-Handshake",
+  "lead": "Leg die Nachrichten in die richtige Reihenfolge.",
+  "actors": [ { "id": "c", "label": "Browser" }, { "id": "s", "label": "Server" } ],
+  "messages": [
+    { "id": "m1", "from": "c", "to": "s", "text": "ClientHello" },
+    { "id": "m2", "from": "s", "to": "c", "text": "ServerHello + Zertifikat" },
+    { "id": "m3", "from": "c", "to": "s", "text": "Finished" }
+  ],
+  "fixed": ["m1"],
+  "explain": "Erst nach dem Austausch ist die Verbindung verschlüsselt."
+}
+```
+
+- `actors` hat 2 bis 4 Einträge mit eindeutiger `id` und `label` (höchstens 14 Zeichen).
+- `messages` hat 3 bis 8 Einträge in der **richtigen** Reihenfolge, mit eindeutiger `id`. `from` und `to` sind verschiedene, vorhandene Akteure, `text` hat höchstens 40 Zeichen.
+- `fixed` (optional) nennt Nachrichten, die von Anfang an an ihrer richtigen Stelle stehen: vorhandene, verschiedene ids, aber nicht alle.
+
+### Schritt „estimate“
+
+Schätzen mit einem Regler. „Prüfen“: im Toleranzfenster richtig (mit der genauen `answer`), sonst „Zu hoch“ oder „Zu niedrig“.
+
+```json
+{
+  "type": "estimate",
+  "title": "Wie oft halbieren?",
+  "lead": "Binäre Suche in einer sortierten Liste mit 1 000 000 Einträgen.",
+  "prompt": "Wie viele Vergleiche braucht sie höchstens?",
+  "min": 1, "max": 1000000, "scale": "log", "unit": "Vergleiche",
+  "answer": 20, "tolerance": { "factor": 1.5 },
+  "explain": "2^20 ≈ 1 Million: nach 20 Halbierungen bleibt ein Eintrag."
+}
+```
+
+- `scale` ist `lin` (Standard) oder `log`; bei `log` ist `min` größer als 0. `min`, `max` und `answer` sind Zahlen mit `min` < `answer` < `max`. `prompt` und `unit` sind optional.
+- `tolerance` hat genau eins von `abs` (Zahl ≥ 0, richtig ist |Wert − answer| ≤ abs) und `factor` (größer als 1, richtig ist answer/factor ≤ Wert ≤ answer·factor).
+- Das Toleranzfenster deckt höchstens ein Drittel des Reglerwegs ab. Gemessen wird auf der Skala des Reglers (bei `log` mit Logarithmen), und zwar nur der Teil des Fensters, der zwischen `min` und `max` liegt – Werte außerhalb kann der Regler nicht erreichen.
+- `start` (optional, sonst Mitte) liegt zwischen `min` und `max`. `step` (optional, größer als 0, Standard 1) gibt es nur bei `lin`; `log` rastet auf 2 gültige Ziffern. `decimals` ist 0, 1 oder 2 (Standard 0).
+
 ## Manifest: minApp
 
-`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Wer `sort`, `match`, `subnet` oder `trace` nutzt, braucht mindestens `"0.5.0"`. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
+`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Wer `sort`, `match`, `subnet` oder `trace` nutzt, braucht mindestens `"0.5.0"`. Wer `fill`, `bugline`, `stepper`, `gitgraph`, `sequence` oder `estimate` nutzt, braucht mindestens `"0.7.0"`. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
 
 ## Add-ons
 
