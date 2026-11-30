@@ -26,7 +26,7 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]
 // Muss zu DeviceGlyph.known in Kernel/UI/Devices.swift passen
 const IMAGES = new Set(['internet', 'router', 'switch', 'patchpanel', 'ap', 'modem', 'firewall', 'pc', 'laptop', 'printer',
   'server', 'nas', 'phone', 'konnektor', 'terminal', 'rj45', 'fiber', 'usv', 'rack', 'cable',
-  'ct', 'mrt', 'xray', 'card', 'workstation']);
+  'ct', 'mrt', 'xray', 'card', 'workstation', 'node']);
 const LINK_STYLES = new Set(['wifi', 'vpn']);
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 manifest.paths = manifest.paths || [];
@@ -74,6 +74,13 @@ function checkQuestion(where, q, needsExplain = true) {
   if (new Set(opts.map(o => o.text)).size !== opts.length) err(where, 'Optionstexte doppelt');
   const correct = opts.filter(o => o.correct === true);
   if (correct.length !== 1) err(where, `genau eine richtige Option nötig, gefunden ${correct.length}`);
+  // Richtige Option deutlich länger als die falschen: dann lässt sie sich ohne Wissen erraten
+  if (correct.length === 1 && opts.length >= 2) {
+    const len = o => (o.text || '').length, right = len(correct[0]);
+    const wrong = opts.filter(o => !o.correct).map(len), maxW = Math.max(...wrong), mean = wrong.reduce((a, b) => a + b, 0) / wrong.length;
+    if (right > maxW && (right > 1.25 * mean || right - maxW >= 15))
+      warn.push(`${where}: richtige Option deutlich länger als die falschen (${right} gegen Ø ${Math.round(mean)} Zeichen)`);
+  }
   for (const o of opts) if (o.correct && o.why) err(where, `„why“ nur an falschen Optionen (${o.id})`);
   if (q.type === 'fill' && (!q.sentence || q.sentence.split('___').length !== 2)) err(where, 'fill braucht genau eine Lücke ___');
   if (q.format && !['code', 'text'].includes(q.format)) err(where, `format ${q.format} unbekannt`);
