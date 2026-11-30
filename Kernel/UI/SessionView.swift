@@ -82,6 +82,10 @@ struct SessionView: View {
             case .gitgraph(let p): GitgraphStepView(S: S, step: p, color: pathColor)
             case .sequence(let p): SequenceStepView(S: S, step: p, color: pathColor)
             case .estimate(let p): EstimateStepView(S: S, step: p, color: pathColor)
+            case .buckets(let p): BucketsStepView(S: S, step: p, color: pathColor)
+            case .terminal(let p): TerminalStepView(S: S, step: p, color: pathColor)
+            case .packet(let p): PacketStepView(S: S, step: p, color: pathColor)
+            case .sim(let p): SimStepView(S: S, step: p, color: pathColor)
             case .offer: offer
             default: QuestionBody(S: S, st: st, color: pathColor)
             }
@@ -142,6 +146,8 @@ struct SessionView: View {
                 taskFoot(st)
             case .fill, .bugline, .stepper, .gitgraph, .sequence, .estimate:
                 foot07(st)
+            case .buckets, .terminal, .packet, .sim:
+                foot08(st)
             case .offer:
                 Foot {
                     HStack(spacing: 10) {
@@ -332,6 +338,69 @@ struct SessionView: View {
                 Haptic.result(S.estS.solved)
             }
             .kButton()
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Fuß der Schritte ab 0.8.0: „Prüfen“ (bei terminal und packet ist Antippen schon die Antwort),
+    /// nach zwei Fehlversuchen daneben „Lösung zeigen“; gelöst: Erklärung und „Weiter“
+    @ViewBuilder
+    func foot08(_ st: SessionModel.Step) -> some View {
+        if S.exploreReady {
+            let p: LessonStep? = {
+                switch st {
+                case let .buckets(p), let .terminal(p), let .packet(p), let .sim(p): return p
+                default: return nil
+                }
+            }()
+            let headline: String = {
+                switch st {
+                case .buckets: return S.bucketS.revealed ? "lösung gezeigt" : "✓ alles richtig einsortiert"
+                case .terminal: return "✓ alle befehle ausgeführt"
+                case .packet: return "✓ alle felder gefunden"
+                case .sim: return S.simS.revealed ? "lösung gezeigt" : "✓ richtig beobachtet"
+                default: return "✓"
+                }
+            }()
+            Foot(kind: .ok) {
+                Text(headline).font(.mono(14, .semibold)).foregroundStyle(K.ok)
+                if let e = p?.explain { Text(Inline.render(e)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                Button("Weiter") { S.next() }.kButton(.ok)
+            }
+        } else {
+            Foot {
+                HStack(spacing: 10) {
+                    if S.canReveal {
+                        Button("Lösung zeigen") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.reveal() } }.kButton(.outline)
+                    }
+                    check08(st)
+                }
+            }
+        }
+    }
+
+    /// „Prüfen“ der Schritte ab 0.8.0; ohne vollständige Eingabe mit Hinweis im Knopf und inaktiv
+    @ViewBuilder
+    func check08(_ st: SessionModel.Step) -> some View {
+        switch st {
+        case let .buckets(p):
+            Button(S.bucketS.complete ? "Prüfen" : "Erst alles einsortieren") {
+                withAnimation(.easeOut(duration: 0.15)) { S.bucketS.check(p) }
+                Haptic.result(S.bucketS.solved)
+            }
+            .kButton().disabled(!S.bucketS.complete)
+        case .terminal:
+            // Antippen führt den Befehl aus; der Knopf ist nur ein Hinweis
+            Button("Erst den passenden Befehl wählen") {}.kButton().disabled(true)
+        case .packet:
+            Button("Erst das passende Feld antippen") {}.kButton().disabled(true)
+        case let .sim(p):
+            Button(S.simS.canCheck(p) ? "Prüfen" : "Erst eine Antwort wählen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.simS.check(p) }
+                Haptic.result(S.simS.solved)
+            }
+            .kButton().disabled(!S.simS.canCheck(p))
         default:
             EmptyView()
         }

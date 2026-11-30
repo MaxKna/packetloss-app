@@ -16,7 +16,9 @@ final class SessionModel {
         ("explore.doubling", "Verdoppeln"), ("predict", "Vorhersage"), ("topology", "Netzplan"), ("trace", "Paketweg"),
         ("sort", "Reihenfolge"), ("match", "Zuordnen"), ("subnet", "Subnetz-Rechner"),
         ("fill", "Code-Lücke"), ("bugline", "Fehler finden"), ("stepper", "Schritt für Schritt"),
-        ("gitgraph", "Git-Graph"), ("sequence", "Ablaufdiagramm"), ("estimate", "Schätzen"), ("quiz", "Abfrage"),
+        ("gitgraph", "Git-Graph"), ("sequence", "Ablaufdiagramm"), ("estimate", "Schätzen"),
+        ("buckets", "Kategorien"), ("terminal", "Terminal"), ("packet", "Paket zerlegen"), ("sim", "Simulation"),
+        ("quiz", "Abfrage"),
     ]
 
     /// Erstes Beispiel je Schritttyp, in der Reihenfolge der Lernpfade
@@ -41,6 +43,7 @@ final class SessionModel {
                         case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: step = .subnet(st)
                         case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: step = .trace(st)
                         case let t where Steps07.types.contains(t): step = Self.step07(st)
+                        case let t where Steps08.types.contains(t): step = Self.step08(st)
                         case "quiz":
                             if let id = (st.atoms ?? []).first(where: { !(C.atoms[$0]?.qs.isEmpty ?? true) }) {
                                 step = .q(atom: id, v: 0, review: false, retry: false)
@@ -75,6 +78,10 @@ final class SessionModel {
         case gitgraph(LessonStep)        // Git-Graph vorhersagen oder zeigen
         case sequence(LessonStep)        // Ablaufdiagramm ordnen
         case estimate(LessonStep)        // Schätzen mit Regler
+        case buckets(LessonStep)         // in Kategorien sortieren
+        case terminal(LessonStep)        // Mini-Terminal: Befehl für Befehl
+        case packet(LessonStep)          // Paket zerlegen: Felder im Raster finden
+        case sim(LessonStep)             // Simulation mit Regler und Messwerten
         case predict(Question)           // Vorhersage, wird nicht geplant
         case q(atom: String, v: Int, review: Bool, retry: Bool)
         case cp(Int)                     // Kurs-Einstufung, Frage i
@@ -82,7 +89,8 @@ final class SessionModel {
         var isExploreOrPredict: Bool {
             switch self {
             case .cardSearch, .doubling, .name, .predict, .topology, .sort, .match, .subnet, .trace,
-                 .fill, .bugline, .stepper, .gitgraph, .sequence, .estimate: return true
+                 .fill, .bugline, .stepper, .gitgraph, .sequence, .estimate,
+                 .buckets, .terminal, .packet, .sim: return true
             default: return false
             }
         }
@@ -99,6 +107,18 @@ final class SessionModel {
         case "gitgraph": return .gitgraph(st)
         case "sequence": return .sequence(st)
         case "estimate": return .estimate(st)
+        default: return nil
+        }
+    }
+
+    /// Schritt für einen Typ ab 0.8.0; nil, wenn er nicht spielbar ist (wird dann übersprungen)
+    static func step08(_ st: LessonStep) -> Step? {
+        guard Steps08.playable(st) else { return nil }
+        switch st.type {
+        case "buckets": return .buckets(st)
+        case "terminal": return .terminal(st)
+        case "packet": return .packet(st)
+        case "sim": return .sim(st)
         default: return nil
         }
     }
@@ -180,6 +200,11 @@ final class SessionModel {
     var gitS = GitgraphState()
     var seqS = SequenceState()
     var estS = EstimateState()
+    // Schritte ab 0.8.0 (Logik in Steps08.swift)
+    var bucketS = BucketsState()
+    var termS = TerminalState()
+    var packetS = PacketState()
+    var simS = SimState()
 
     // Ergebnis
     var finished = false
@@ -218,6 +243,7 @@ final class SessionModel {
                 case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: steps.append(.subnet(st))
                 case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: steps.append(.trace(st))
                 case let t where Steps07.types.contains(t): if let s = Self.step07(st) { steps.append(s) }
+                case let t where Steps08.types.contains(t): if let s = Self.step08(st) { steps.append(s) }
                 case "predict": if let q = st.question { steps.append(.predict(q)) }
                 case "quiz":
                     for id in st.atoms ?? [] where !(C.atoms[id]?.qs.isEmpty ?? true) {
@@ -288,6 +314,10 @@ final class SessionModel {
         case let .gitgraph(p): gitS = GitgraphState(p)
         case let .sequence(p): seqS = SequenceState(p)
         case let .estimate(p): estS = EstimateState(p)
+        case let .buckets(p): bucketS = BucketsState(p)
+        case let .terminal(p): termS = TerminalState(p)
+        case .packet: packetS = PacketState()
+        case let .sim(p): simS = SimState(p)
         default: break
         }
     }
@@ -488,6 +518,10 @@ final class SessionModel {
         case .gitgraph: return gitS.canReveal
         case .sequence: return seqS.canReveal
         case .estimate: return estS.canReveal
+        case .buckets: return bucketS.canReveal
+        case let .terminal(p): return !termS.done(p) && termS.canReveal
+        case let .packet(p): return !packetS.done(p) && packetS.canReveal
+        case .sim: return simS.canReveal
         default: return false
         }
     }
@@ -500,6 +534,10 @@ final class SessionModel {
         case let .gitgraph(p): gitS.reveal(p)
         case let .sequence(p): seqS.reveal(p)
         case let .estimate(p): estS.reveal(p)
+        case let .buckets(p): bucketS.reveal(p)
+        case let .terminal(p): termS.reveal(p)
+        case let .packet(p): packetS.reveal(p)
+        case let .sim(p): simS.reveal(p)
         default: break
         }
     }
@@ -522,6 +560,10 @@ final class SessionModel {
         case .gitgraph: return gitS.solved
         case .sequence: return seqS.solved
         case .estimate: return estS.solved
+        case .buckets: return bucketS.solved
+        case let .terminal(p): return termS.done(p)
+        case let .packet(p): return packetS.done(p)
+        case .sim: return simS.solved
         default: return true
         }
     }

@@ -498,7 +498,7 @@ final class Steps07Tests: XCTestCase {
     func testSamplePackHasOnePlayableStepPerNewType() throws {
         let dir = try XCTUnwrap(Bundle.main.url(forResource: "Content", withExtension: "bundle")?.appendingPathComponent("sample"))
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: dir.appendingPathComponent("manifest.json")))
-        XCTAssertEqual(manifest.minApp, "0.7.0")
+        XCTAssertEqual(manifest.minApp, "0.8.0")
         let pack = try JSONDecoder().decode(Pack.self, from: Data(contentsOf: dir.appendingPathComponent("demo.json")))
         let steps = (pack.lessons ?? []).flatMap(\.steps).filter { Steps07.types.contains($0.type) }
         XCTAssertEqual(Set(steps.map(\.type)), Steps07.types)
