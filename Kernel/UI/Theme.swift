@@ -23,6 +23,7 @@ enum K {
     static let ink = Color.dyn(0x0F1115, 0xE7E9EE)
     static let ink2 = Color.dyn(0x2B2F36, 0xC9CDD5)
     static let muted = Color.dyn(0x646B78, 0x8C93A1)
+    /// Nur für Dekoration (Linien, Punkte, deaktiviert), nie für lesbaren Text: zu wenig Kontrast
     static let faint = Color.dyn(0x9AA0AB, 0x5D6370)
     static let line = Color.dyn(0xE3E6EB, 0x21252D)
     static let line2 = Color.dyn(0xCDD2DA, 0x323843)
@@ -81,12 +82,80 @@ enum Fonts {
     }
 }
 
+/// Semantische Schriftstufen. Alle wachsen mit Dynamic Type (`relativeTo:`), nichts Lesbares liegt unter 13 pt.
+enum TypeStyle {
+    /// Seitentitel (30)
+    case largeTitle
+    /// Überschriften in Lektionen und Abschnitten (22)
+    case title
+    /// Hervorgehobener Fließtext, Zeilentitel (17, meist halbfett)
+    case headline
+    /// Fließtext, Antwortoptionen, Knöpfe (17)
+    case body
+    /// Zweitrangiger Text, Erklärungen unter Überschriften (15)
+    case callout
+    /// Metadaten, Zähler, kleine Hinweise (13)
+    case footnote
+
+    var sans: CGFloat {
+        switch self {
+        case .largeTitle: return 30
+        case .title: return 22
+        case .headline, .body: return 17
+        case .callout: return 15
+        case .footnote: return 13
+        }
+    }
+    /// Mono läuft breiter, darum je Stufe etwas kleiner (nie unter 13)
+    var mono: CGFloat {
+        switch self {
+        case .largeTitle: return 28
+        case .title: return 22
+        case .headline, .body: return 16
+        case .callout: return 14
+        case .footnote: return 13
+        }
+    }
+    var textStyle: Font.TextStyle {
+        switch self {
+        case .largeTitle: return .largeTitle
+        case .title: return .title2
+        case .headline: return .headline
+        case .body: return .body
+        case .callout: return .callout
+        case .footnote: return .footnote
+        }
+    }
+}
+
 extension Font {
+    /// Text in IBM Plex Sans auf einer Stufe der Skala
+    static func ui(_ s: TypeStyle, _ w: Font.Weight = .regular) -> Font {
+        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexSans", w), size: s.sans, relativeTo: s.textStyle)
+            : .system(s.textStyle).weight(w)
+    }
+    /// Code, Zahlen und Kennungen in IBM Plex Mono auf einer Stufe der Skala
+    static func code(_ s: TypeStyle, _ w: Font.Weight = .regular) -> Font {
+        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexMono", w), size: s.mono, relativeTo: s.textStyle)
+            : .system(s.textStyle, design: .monospaced).weight(w)
+    }
+
+    /// Freie Größe für Grafik (Zahlen in Spielen, Beschriftungen in Diagrammen). Wächst mit Dynamic Type mit;
+    /// für Text die Stufen `ui`/`code` nehmen.
     static func sans(_ size: CGFloat, _ w: Font.Weight = .regular) -> Font {
-        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexSans", w), size: size) : .system(size: size, weight: w)
+        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexSans", w), size: size, relativeTo: Self.style(for: size))
+            : .system(size: size, weight: w)
     }
     static func mono(_ size: CGFloat, _ w: Font.Weight = .regular) -> Font {
-        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexMono", w), size: size) : .system(size: size, weight: w, design: .monospaced)
+        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexMono", w), size: size, relativeTo: Self.style(for: size))
+            : .system(size: size, weight: w, design: .monospaced)
+    }
+    /// Beschriftung in Zeichnungen mit fester Geometrie (Netzplan, Git-Graph): wächst nicht mit
+    static func diagram(_ size: CGFloat, _ w: Font.Weight = .regular) -> Font {
+        Fonts.hasPlex ? .custom(Fonts.plexName("IBMPlexMono", w), fixedSize: size) : .system(size: size, weight: w, design: .monospaced)
+    }
+    private static func style(for size: CGFloat) -> Font.TextStyle {
+        size >= 26 ? .largeTitle : size >= 20 ? .title2 : size >= 16 ? .body : size >= 14 ? .callout : .footnote
     }
 }
 
@@ -97,28 +166,37 @@ struct Hairline: View {
     var body: some View { Rectangle().fill(color).frame(height: 1) }
 }
 
-/// Kleine Mono-Überschrift mit Linie darunter (`.label`).
-struct Label2: View {
-    let text: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(text.lowercased()).font(.mono(11.5)).foregroundStyle(K.muted).tracking(0.2)
-            Hairline()
-        }
+extension String {
+    /// Erster Buchstabe groß („lernziele“ → „Lernziele“)
+    /// Großschreibung am Satzanfang (erster Buchstabe, Zeichen wie „✓ “ davor bleiben). Nomen müssen im Text schon groß stehen.
+    var sentenceCased: String {
+        guard let i = firstIndex(where: \.isLetter) else { return self }
+        return self[..<i] + self[i].uppercased() + self[index(after: i)...]
     }
 }
 
+/// Abschnittsüberschrift einer Seite: Satzanfang groß, ohne Linie
+struct Label2: View {
+    let text: String
+    var body: some View {
+        Text(text.sentenceCased).font(.ui(.headline, .semibold)).foregroundStyle(K.ink)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Kleine Zeile über einem Titel (Umfang, Status)
 struct Eyebrow: View {
     let text: String
     var color = K.muted
-    var body: some View { Text(text).font(.mono(11.5, .medium)).foregroundStyle(color).tracking(0.2) }
+    var body: some View { Text(text.sentenceCased).font(.ui(.footnote, .medium)).foregroundStyle(color) }
 }
 
 struct Note: View {
     let text: String
     var mono = false
     var body: some View {
-        Text(text).font(mono ? .mono(12.5) : .sans(13)).foregroundStyle(K.muted).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(mono ? .code(.footnote) : .ui(.callout)).foregroundStyle(K.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -126,10 +204,10 @@ struct Panel<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+            .background(K.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(K.line))
     }
 }
 
@@ -153,13 +231,15 @@ struct KButtonStyle: ButtonStyle {
             }
         }()
         return configuration.label
-            .font(.sans(small ? 13.5 : 15, .semibold))
+            .font(.ui(small ? .callout : .body, .semibold))
             .foregroundStyle(fg)
-            .padding(.vertical, small ? 7 : 11)
-            .padding(.horizontal, small ? 12 : 16)
-            .frame(maxWidth: full ? .infinity : nil)
-            .background(bg, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(border))
+            .multilineTextAlignment(.center)
+            .padding(.vertical, small ? 8 : 13)
+            .padding(.horizontal, small ? 14 : 18)
+            .frame(maxWidth: full ? .infinity : nil, minHeight: 44)
+            .background(bg, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(border))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
             .opacity(configuration.isPressed ? 0.88 : 1)
             .offset(y: configuration.isPressed ? 1 : 0)
     }
@@ -171,14 +251,17 @@ extension View {
     }
 }
 
-/// Mono-Link (`.link.mono`)
+/// Textlink in Akzentfarbe, mit voller Tippfläche
 struct MonoLink: View {
     let text: String
     var color = K.accent
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Text(text).font(.mono(12.5, .medium)).foregroundStyle(color) }
-            .buttonStyle(.plain)
+        Button(action: action) {
+            Text(text.sentenceCased).font(.ui(.callout, .medium)).foregroundStyle(color)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

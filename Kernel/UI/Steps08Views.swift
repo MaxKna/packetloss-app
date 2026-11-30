@@ -19,9 +19,9 @@ struct BucketsStepView: View {
 
     var body: some View {
         let B = S.bucketS
-        StepHeader(tag: "entdecken · kategorien", step: step, color: color)
-        Text(B.solved ? "alles richtig einsortiert" : B.sel != nil ? "tippe den passenden eimer an" : "tippe ein element an, dann einen eimer")
-            .font(.mono(12)).foregroundStyle(K.muted)
+        StepHeader(tag: "Entdecken · Kategorien", step: step, color: color)
+        Text((B.solved ? "Alles richtig einsortiert" : B.sel != nil ? "Tippe den passenden Eimer an" : "Tippe ein Element an, dann einen Eimer").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         // Zwei Eimer nebeneinander, drei oder vier auf schmalen Bildschirmen untereinander
         if buckets.count <= 2 || hsize == .regular {
             HStack(alignment: .top, spacing: 10) {
@@ -34,7 +34,7 @@ struct BucketsStepView: View {
         }
         if !B.pool.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("vorrat").font(.mono(11)).foregroundStyle(K.muted)
+                Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
                 // Zwei Spalten: lange Texte brechen um, statt über den Rand zu laufen
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 8) {
                     ForEach(B.pool, id: \.self) { id in
@@ -54,7 +54,7 @@ struct BucketsStepView: View {
             if !whys.isEmpty {
                 OkPanel {
                     ForEach(whys, id: \.id) { it in
-                        Text("\(it.text): \(it.why ?? "")").font(.sans(14)).foregroundStyle(K.ink2)
+                        Text("\(it.text): \(it.why ?? "")").font(.ui(.body)).foregroundStyle(K.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -73,7 +73,7 @@ struct BucketsStepView: View {
                 withAnimation(.easeOut(duration: 0.15)) { S.bucketS.tapBucket(b.id) }
             } label: {
                 HStack {
-                    Text(b.label).font(.sans(15, .semibold)).foregroundStyle(K.ink)
+                    Text(b.label).font(.ui(.body, .semibold)).foregroundStyle(K.ink)
                     Spacer(minLength: 4)
                     if target { Image(systemName: "tray.and.arrow.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(color) }
                 }
@@ -82,11 +82,11 @@ struct BucketsStepView: View {
             .buttonStyle(.plain)
             .disabled(!target)
             .accessibilityLabel("Eimer \(b.label)")
-            .accessibilityValue(inside.isEmpty ? "leer" : "\(inside.count) Elemente")
+            .accessibilityValue(inside.isEmpty ? "Leer" : "\(inside.count) Elemente")
             .accessibilityHint(target ? "Legt das ausgewählte Element hinein" : "Erst ein Element im Vorrat auswählen")
             Hairline()
             if inside.isEmpty {
-                Text(target ? "hier ablegen" : "leer").font(.mono(11.5)).foregroundStyle(K.faint)
+                Text((target ? "Hier ablegen" : "Leer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             } else {
                 VStack(spacing: 6) {
@@ -122,7 +122,7 @@ struct BucketsStepView: View {
             withAnimation(.easeOut(duration: 0.15)) { S.bucketS.tapItem(it.id) }
         } label: {
             HStack(spacing: 6) {
-                Text(it.text).font(.sans(14)).foregroundStyle(K.ink).multilineTextAlignment(.leading)
+                Text(it.text).font(.ui(.body)).foregroundStyle(K.ink).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if right { Mark(ok: true) }
@@ -170,7 +170,7 @@ struct TerminalPanel<Content: View>: View {
                 ForEach(0..<3, id: \.self) { _ in Circle().fill(TermColor.line).frame(width: 7, height: 7) }
                 Spacer()
                 if let lang, !lang.isEmpty {
-                    Text(lang).font(.mono(10.5, .medium)).foregroundStyle(TermColor.muted)
+                    Text(lang).font(.code(.footnote, .medium)).foregroundStyle(TermColor.muted)
                         .accessibilityLabel("Sprache \(lang)")
                 }
             }
@@ -193,7 +193,7 @@ struct TermOutput: View {
     var color = TermColor.ink
     var body: some View {
         ForEach(Array(Steps07.lines(text).enumerated()), id: \.offset) { _, l in
-            Text(l.isEmpty ? " " : l).font(.mono(12.5)).foregroundStyle(color).fixedSize()
+            Text(l.isEmpty ? " " : l).font(.code(.footnote)).foregroundStyle(color).fixedSize()
         }
     }
 }
@@ -211,18 +211,18 @@ struct TerminalStepView: View {
     var body: some View {
         let T = S.termS
         let done = T.done(step)
-        StepHeader(tag: "entdecken · terminal", step: step, color: color)
+        StepHeader(tag: "Entdecken · Terminal", step: step, color: color)
         if let intro = step.intro {
-            Text(Inline.render(intro)).font(.sans(14.5)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(Inline.render(intro)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
         }
         TerminalPanel(lang: step.lang) {
             ForEach(Array(T.history(step).enumerated()), id: \.offset) { _, h in
                 VStack(alignment: .leading, spacing: 2) {
                     (Text(prompt + " ").foregroundStyle(TermColor.prompt) + Text(h.option.cmd).foregroundStyle(TermColor.ink))
-                        .font(.mono(12.5, .medium)).fixedSize()
+                        .font(.code(.footnote, .medium)).fixedSize()
                     TermOutput(text: h.option.out)
                     if let a = h.turn.after {
-                        Text("# " + a).font(.mono(12.5)).foregroundStyle(TermColor.muted).fixedSize()
+                        Text("# " + a).font(.code(.footnote)).foregroundStyle(TermColor.muted).fixedSize()
                     }
                 }
                 .padding(.bottom, 6)
@@ -231,7 +231,7 @@ struct TerminalStepView: View {
             }
             if !done {
                 HStack(spacing: 0) {
-                    Text(prompt + " ").font(.mono(12.5, .medium)).foregroundStyle(TermColor.prompt)
+                    Text(prompt + " ").font(.code(.footnote, .medium)).foregroundStyle(TermColor.prompt)
                     Rectangle().fill(TermColor.ink.opacity(0.7)).frame(width: 7, height: 14)
                 }
                 .accessibilityLabel("Eingabe wartet")
@@ -240,15 +240,15 @@ struct TerminalStepView: View {
         if let t = turns[safe: T.turn] {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("aufgabe").font(.mono(12)).foregroundStyle(color)
+                    Text("Aufgabe").font(.ui(.footnote)).foregroundStyle(color)
                     Spacer()
                     if turns.count > 1 {
-                        Text("\(T.turn + 1)/\(turns.count)").font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+                        Text("\(T.turn + 1)/\(turns.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
                             .accessibilityLabel("Aufgabe \(T.turn + 1) von \(turns.count)")
                     }
                 }
-                Text(Inline.render(t.task)).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text("tippe einen befehl an, um ihn auszuführen").font(.mono(11.5)).foregroundStyle(K.muted)
+                Text(Inline.render(t.task)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text("Tippe einen Befehl an, um ihn auszuführen").font(.ui(.footnote)).foregroundStyle(K.muted)
                 VStack(spacing: 8) {
                     ForEach(T.order[safe: T.turn] ?? [], id: \.self) { cmd in option(cmd) }
                 }
@@ -276,8 +276,8 @@ struct TerminalStepView: View {
         } label: {
             HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    (Text(prompt + " ").foregroundStyle(K.muted) + Text(cmd).foregroundStyle(tried ? K.faint : K.ink))
-                        .font(.mono(13.5)).strikethrough(tried, color: K.faint).fixedSize()
+                    (Text(prompt + " ").foregroundStyle(K.muted) + Text(cmd).foregroundStyle(tried ? K.muted : K.ink))
+                        .font(.code(.callout)).strikethrough(tried, color: K.faint).fixedSize()
                 }
                 if tried { Mark(ok: false) }
             }
@@ -299,13 +299,13 @@ struct TerminalStepView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Mark(ok: false)
-                Text("Nicht der beste Befehl hier").font(.sans(14, .semibold)).foregroundStyle(K.ink)
+                Text("Nicht der beste Befehl hier").font(.ui(.body, .semibold)).foregroundStyle(K.ink)
             }
             TerminalPanel(lang: nil) {
                 (Text(prompt + " ").foregroundStyle(TermColor.prompt) + Text(o.cmd).foregroundStyle(TermColor.ink))
-                    .font(.mono(12.5, .medium)).fixedSize()
+                    .font(.code(.footnote, .medium)).fixedSize()
                 if o.out.isEmpty {
-                    Text("(keine Ausgabe)").font(.mono(12.5)).foregroundStyle(TermColor.muted).fixedSize()
+                    Text("(keine Ausgabe)").font(.code(.footnote)).foregroundStyle(TermColor.muted).fixedSize()
                 } else {
                     TermOutput(text: o.out)
                 }
@@ -336,40 +336,40 @@ struct PacketStepView: View {
     var body: some View {
         let P = S.packetS
         let done = P.done(step)
-        StepHeader(tag: "entdecken · paket zerlegen", step: step, color: color)
+        StepHeader(tag: "Entdecken · Paket zerlegen", step: step, color: color)
         if let a = asks[safe: P.ask] {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("frage").font(.mono(12)).foregroundStyle(color)
+                    Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
                     Spacer()
                     if asks.count > 1 {
-                        Text("\(P.ask + 1)/\(asks.count)").font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+                        Text("\(P.ask + 1)/\(asks.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
                             .accessibilityLabel("Frage \(P.ask + 1) von \(asks.count)")
                     }
                 }
-                Text(Inline.render(a.q)).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text("tippe das passende feld an").font(.mono(11.5)).foregroundStyle(K.muted)
+                Text(Inline.render(a.q)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text("Tippe das passende Feld an").font(.ui(.footnote)).foregroundStyle(K.muted)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(K.sunk, in: RoundedRectangle(cornerRadius: 10))
         } else {
-            Text("alle fragen beantwortet · tippe ein feld an, um mehr zu sehen").font(.mono(12)).foregroundStyle(K.muted)
+            Text("Alle Fragen beantwortet · tippe ein Feld an, um mehr zu sehen").font(.ui(.footnote)).foregroundStyle(K.muted)
         }
         if let layout { grid(layout) }
         if let m = P.missText(step), !done {
             MissPanel(text: "✗ " + m)
         } else if P.miss == nil, let r = P.lastRight, let a = asks[safe: r], P.inspect == nil {
             OkPanel {
-                Text("✓ \(field(a.answer)?.label ?? a.answer)").font(.mono(13, .semibold)).foregroundStyle(K.ok)
+                Text("✓ \(field(a.answer)?.label ?? a.answer)").font(.code(.callout, .semibold)).foregroundStyle(K.ok)
                 if let why = a.why { FbText(why) }
             }
         }
         if done, let id = P.inspect, let f = field(id) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(f.label).font(.sans(15, .semibold)).foregroundStyle(K.ink)
-                if let v = f.value { Text(v).font(.mono(13)).foregroundStyle(K.ink2) }
-                Text("\(f.span) \(step.unit ?? "Spalten")").font(.mono(11.5)).foregroundStyle(K.muted)
+                Text(f.label).font(.ui(.body, .semibold)).foregroundStyle(K.ink)
+                if let v = f.value { Text(v).font(.code(.callout)).foregroundStyle(K.ink2) }
+                Text("\(f.span) \(step.unit ?? "Spalten")").font(.code(.footnote)).foregroundStyle(K.muted)
                 if let n = f.note { FbText(n) }
             }
             .padding(14)
@@ -394,7 +394,7 @@ struct PacketStepView: View {
     func grid(_ l: PacketLayout) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let name = step.name {
-                Text(name).font(.mono(13, .semibold)).foregroundStyle(K.ink)
+                Text(name).font(.code(.callout, .semibold)).foregroundStyle(K.ink)
             }
             GeometryReader { g in
                 let colW = g.size.width / CGFloat(l.width)
@@ -427,7 +427,7 @@ struct PacketStepView: View {
         let every = width > 16 ? 4 : 1
         return ZStack(alignment: .topLeading) {
             ForEach(Array(stride(from: 0, to: width, by: every)), id: \.self) { i in
-                Text("\(i)").font(.mono(9.5)).foregroundStyle(K.faint).monospacedDigit()
+                Text("\(i)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
                     .frame(width: colW * CGFloat(every), alignment: .leading)
                     .offset(x: colW * CGFloat(i) + 2)
             }
@@ -458,13 +458,13 @@ struct PacketStepView: View {
             VStack(spacing: 1) {
                 HStack(spacing: 3) {
                     if !title.isEmpty {
-                        Text(title).font(.sans(11.5, .medium)).foregroundStyle(K.ink).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(title).font(.ui(.footnote, .medium)).foregroundStyle(K.ink).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     if right { Mark(ok: true) }
                     if wrong { Mark(ok: false) }
                 }
                 if let v = f?.value {
-                    Text(v).font(.mono(11.5)).foregroundStyle(K.ink2).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(v).font(.code(.footnote)).foregroundStyle(K.ink2).lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
             .padding(.horizontal, 2)
@@ -500,13 +500,13 @@ struct SimStepView: View {
 
     var body: some View {
         let M = S.simS
-        StepHeader(tag: "entdecken · simulation", step: step, color: color)
+        StepHeader(tag: "Entdecken · Simulation", step: step, color: color)
         VStack(alignment: .leading, spacing: 14) {
             control
             Hairline()
             ForEach(step.metrics ?? [], id: \.id) { m in metric(m) }
             if let t = M.snapshot(step)?.text {
-                Text(Inline.render(t)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.render(t)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
                     .id("text-\(M.idx)")
                     .transition(.opacity)
             }
@@ -525,10 +525,10 @@ struct SimStepView: View {
         let n = values.count
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(step.control?.label ?? "").font(.sans(14)).foregroundStyle(K.muted)
+                Text(step.control?.label ?? "").font(.ui(.body)).foregroundStyle(K.muted)
                 Spacer()
                 Text(values[safe: M.idx] ?? "").font(.mono(24, .medium)).foregroundStyle(K.ink).monospacedDigit()
-                if let u = step.control?.unit { Text(u).font(.sans(14)).foregroundStyle(K.muted) }
+                if let u = step.control?.unit { Text(u).font(.ui(.body)).foregroundStyle(K.muted) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(step.control?.label ?? ""): \(valueText(M.idx))")
@@ -546,14 +546,14 @@ struct SimStepView: View {
             HStack(spacing: 0) {
                 if n <= 6 {
                     ForEach(Array(values.enumerated()), id: \.offset) { i, v in
-                        Text(v).font(.mono(11, i == M.idx ? .semibold : .regular))
-                            .foregroundStyle(i == M.idx ? K.ink : K.faint)
+                        Text(v).font(.code(.footnote, i == M.idx ? .semibold : .regular))
+                            .foregroundStyle(i == M.idx ? K.ink : K.muted)
                         if i < n - 1 { Spacer(minLength: 4) }
                     }
                 } else {
-                    Text(values.first ?? "").font(.mono(11)).foregroundStyle(K.faint)
+                    Text(values.first ?? "").font(.code(.footnote)).foregroundStyle(K.muted)
                     Spacer()
-                    Text(values.last ?? "").font(.mono(11)).foregroundStyle(K.faint)
+                    Text(values.last ?? "").font(.code(.footnote)).foregroundStyle(K.muted)
                 }
             }
             .padding(.horizontal, 46)
@@ -585,9 +585,9 @@ struct SimStepView: View {
         let frac = SimState.fraction(v, m)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(m.label).font(.sans(14)).foregroundStyle(K.ink2)
+                Text(m.label).font(.ui(.body)).foregroundStyle(K.ink2)
                 Spacer()
-                Text(text).font(.mono(15, .medium)).foregroundStyle(K.ink).monospacedDigit()
+                Text(text).font(.code(.callout, .medium)).foregroundStyle(K.ink).monospacedDigit()
                     .contentTransition(.numericText())
             }
             if let frac {
@@ -608,8 +608,8 @@ struct SimStepView: View {
     @ViewBuilder func askPanel(_ a: LessonStep.SimAsk) -> some View {
         let M = S.simS
         VStack(alignment: .leading, spacing: 10) {
-            Text("frage").font(.mono(12)).foregroundStyle(color)
-            Text(Inline.render(a.q)).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
+            Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
+            Text(Inline.render(a.q)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
             if let opts = a.options {
                 Flow(spacing: 8) {
                     ForEach(opts, id: \.self) { o in
@@ -622,7 +622,7 @@ struct SimStepView: View {
                     }
                 }
             } else if !M.solved {
-                Text("Stell den Regler auf die richtige Stelle und tipp „Prüfen“.").font(.sans(14)).foregroundStyle(K.ink2)
+                Text("Stell den Regler auf die richtige Stelle und tipp „Prüfen“.").font(.ui(.body)).foregroundStyle(K.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -634,7 +634,7 @@ struct SimStepView: View {
         }
         if M.solved {
             OkPanel {
-                Text(a.pick != nil ? "✓ richtig" : "✓ \(a.answer ?? "")").font(.mono(13, .semibold)).foregroundStyle(K.ok)
+                Text(a.pick != nil ? "✓ richtig" : "✓ \(a.answer ?? "")").font(.code(.callout, .semibold)).foregroundStyle(K.ok)
                 if let why = a.why { FbText(why) }
             }
         }

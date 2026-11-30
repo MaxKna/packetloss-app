@@ -1,45 +1,62 @@
 import SwiftUI
 import Charts
 
-/// Tab „Gedächtnis“: Aktivitätsraster, Vergessenskurve, R/Stufe/Fälligkeit pro Atom.
+/// Tab „Gedächtnis“: Überblick in Zahlen, Aktivität, Konzepte je Abschnitt (eingeklappt).
 struct MemoryView: View {
     @Environment(Engine.self) private var E
+    @State private var showHow = false
 
     var body: some View {
         let groups = E.C.sectionOrder.filter { E.state.courses[$0] != nil && !E.C.atomsOf($0).isEmpty }
+        let due = E.dueAtoms().count
+        let safe = E.mem.values.filter { E.stage($0) >= 5 }.count
         TabPage {
-            VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: "\(E.mem.count) konzepte in der wiederholung")
-                Text("Gedächtnis").font(.sans(26, .semibold)).tracking(-0.5)
+            Text("Gedächtnis").font(.ui(.largeTitle, .semibold)).tracking(-0.5)
+            HStack(spacing: 10) {
+                Stat(value: due, label: "Fällig heute", color: due > 0 ? K.bad : K.ink)
+                Stat(value: E.mem.count, label: "In Wiederholung")
+                Stat(value: safe, label: "Sicher gelernt", color: safe > 0 ? K.ok : K.ink)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                Label2(text: "aktivität · 12 wochen")
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label2(text: "Aktivität")
+                    Spacer()
+                    Text("Letzte 12 Wochen").font(.ui(.footnote)).foregroundStyle(K.muted)
+                }
                 Heatmap()
             }
-            Panel {
-                ForgettingCurve().frame(height: 150)
-                HStack(spacing: 14) {
-                    legend(K.accent, "mit wiederholung")
-                    legend(K.bad, "ohne")
-                    HStack(spacing: 6) {
-                        Rectangle().fill(.clear).frame(width: 14, height: 1)
-                            .overlay(Rectangle().stroke(K.line2, style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
-                        Text("schwelle 90%")
-                    }
-                }
-                .font(.mono(11.5)).foregroundStyle(K.muted)
-                Note(text: "R ist die geschätzte Chance, dass du ein Konzept gerade noch weißt. Fällt R auf 90 %, kommt es wieder dran. Jede richtige Antwort verlängert den Abstand etwa um den Faktor 2,5. Die Stufen 1 bis 6 stehen für 1 Tag bis 6 Monate. Wer Stufe 6 besteht, hat das Konzept im Langzeitgedächtnis.")
-            }
-            ForEach(groups, id: \.self) { sid in
-                VStack(alignment: .leading, spacing: 0) {
-                    Label2(text: E.C.section(sid).name.lowercased() + (sid == "bigo" ? " · lektion 01" : ""))
-                    ForEach(E.C.atomsOf(sid), id: \.self) { aid in
-                        AtomRow(aid: aid)
-                        Hairline()
-                    }
+            if !groups.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label2(text: "Konzepte")
+                    ForEach(groups, id: \.self) { sid in SectionAtoms(sid: sid) }
                 }
             }
-            if E.C.sections["hash"] != nil { Note(text: "Beispieldaten: Hash Maps und HTTP sind als fertig vorbelegt, damit Wiederholungen sichtbar sind. Dein Fortschritt wird mit SwiftData auf dem Gerät gespeichert.") }
+            DisclosureGroup(isExpanded: $showHow) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForgettingCurve().frame(height: 160)
+                    Flow(spacing: 14) {
+                        legend(K.accent, "Mit Wiederholung")
+                        legend(K.bad, "Ohne")
+                        HStack(spacing: 6) {
+                            Rectangle().fill(.clear).frame(width: 14, height: 1)
+                                .overlay(Rectangle().stroke(K.line2, style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
+                            Text("Schwelle 90 %")
+                        }
+                    }
+                    .font(.ui(.footnote)).foregroundStyle(K.muted)
+                    Text("Der Balken zeigt, wie sicher du ein Konzept gerade noch weißt. Fällt das unter 90 %, kommt es wieder dran. Jede richtige Antwort verlängert den Abstand etwa um das 2,5-Fache, von einem Tag bis zu sechs Monaten. Ab drei Wochen Abstand gilt ein Konzept als sicher gelernt.")
+                        .font(.ui(.callout)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 12)
+            } label: {
+                Text("Wie funktioniert das?").font(.ui(.body, .medium)).foregroundStyle(K.ink)
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .tint(K.muted)
+            if E.C.sources.contains(where: \.isSample) {
+                Note(text: "Beispielinhalt: Die App zeigt gerade nur ein kleines Beispielpaket. Dein Fortschritt wird auf dem Gerät gespeichert.")
+            }
         }
     }
 
@@ -48,33 +65,101 @@ struct MemoryView: View {
     }
 }
 
+/// Große Zahl mit Beschriftung
+struct Stat: View {
+    let value: Int
+    let label: String
+    var color: Color = K.ink
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(value)").font(.ui(.largeTitle, .semibold)).foregroundStyle(color).monospacedDigit()
+            Text(label).font(.ui(.footnote)).foregroundStyle(K.muted).lineLimit(2).minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(K.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(K.line))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Konzepte eines Abschnitts, eingeklappt mit Anzahl und fälligen
+struct SectionAtoms: View {
+    @Environment(Engine.self) private var E
+    let sid: String
+    @State private var open = false
+
+    var body: some View {
+        let atoms = E.C.atomsOf(sid)
+        let due = atoms.filter(E.isDue).count
+        VStack(alignment: .leading, spacing: 0) {
+            DisclosureGroup(isExpanded: $open) {
+                VStack(spacing: 0) {
+                    ForEach(atoms, id: \.self) { aid in AtomRow(aid: aid) }
+                }
+            } label: {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(E.C.section(sid).name).font(.ui(.body, .medium)).foregroundStyle(K.ink)
+                        Text(atoms.count == 1 ? "1 Konzept" : "\(atoms.count) Konzepte").font(.ui(.footnote)).foregroundStyle(K.muted)
+                    }
+                    Spacer(minLength: 8)
+                    if due > 0 { DueBadge(text: "\(due) fällig") }
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(E.C.section(sid).name), \(atoms.count) Konzepte" + (due > 0 ? ", \(due) fällig" : ""))
+            }
+            .tint(K.muted)
+            .padding(.vertical, 4)
+            Hairline()
+        }
+    }
+}
+
+struct DueBadge: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.ui(.footnote, .semibold)).foregroundStyle(K.bad)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(K.badSoft, in: Capsule())
+    }
+}
+
+/// Ein Konzept: Titel, Fälligkeit, Erinnerungsbalken. Antippen zeigt Stufe und Übungen.
 struct AtomRow: View {
     @Environment(Engine.self) private var E
     let aid: String
+    @State private var details = false
     var body: some View {
         let a = E.C.atom(aid)
         if let m = E.mem[aid] {
             let r = E.R(aid) ?? 0, dn = E.dueIn(aid)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(a.title).font(.sans(14.5, .medium))
-                    Spacer(minLength: 12)
-                    Text(dn <= 0 ? "fällig" : "in \(dn) d").font(.mono(12)).foregroundStyle(dn <= 0 ? K.bad : K.muted)
+            Button { withAnimation(.easeOut(duration: 0.15)) { details.toggle() } } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(a.title).font(.ui(.body)).foregroundStyle(K.ink).multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        if dn <= 0 { DueBadge(text: "Fällig") }
+                        else { Text(dn == 1 ? "in 1 Tag" : "in \(dn) Tagen").font(.ui(.footnote)).foregroundStyle(K.muted) }
+                    }
+                    RBar(r: r)
+                    if details {
+                        Text("Erinnerung \(Int((r * 100).rounded())) % · Stufe \(E.stage(m)) von 6 · \(m.reps)× geübt")
+                            .font(.ui(.footnote)).foregroundStyle(K.muted)
+                    }
                 }
-                RBar(r: r)
-                HStack(spacing: 16) {
-                    Text("R \(Int((r * 100).rounded()))%")
-                    Text("stufe \(E.stage(m))/6")
-                    Text("\(m.reps)× geübt")
-                }
-                .font(.mono(11.5)).foregroundStyle(K.faint)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 12)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(a.title), \(dn <= 0 ? "fällig" : "fällig in \(dn) Tagen"), Erinnerung \(Int((r * 100).rounded())) Prozent, Stufe \(E.stage(m)) von 6, \(m.reps) mal geübt")
         } else {
             HStack {
-                Text(a.title).font(.sans(14.5, .medium)).foregroundStyle(K.muted)
+                Text(a.title).font(.ui(.body)).foregroundStyle(K.muted)
                 Spacer()
-                Text("ungelernt").font(.mono(12)).foregroundStyle(K.muted)
+                Text("Noch nicht gelernt").font(.ui(.footnote)).foregroundStyle(K.muted)
             }
             .padding(.vertical, 12)
         }
@@ -99,6 +184,9 @@ struct Heatmap: View {
                     .aspectRatio(1, contentMode: .fit)
             }
         }
+        // Kleine Kästchen statt seitenbreiter Fläche
+        .frame(maxWidth: 12 * 20 + 11 * 3, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement()
         .accessibilityLabel("Lerntage der letzten 12 Wochen: \(on.filter { $0 > today - 84 }.count)")
     }
@@ -147,12 +235,12 @@ struct ForgettingCurve: View {
         .chartYAxis {
             AxisMarks(position: .leading, values: [0, 0.5, 0.9, 1]) { v in
                 AxisGridLine().foregroundStyle(K.line)
-                AxisValueLabel { Text("\(Int(((v.as(Double.self) ?? 0) * 100).rounded()))%").font(.mono(10)).foregroundStyle(K.faint) }
+                AxisValueLabel { Text("\(Int(((v.as(Double.self) ?? 0) * 100).rounded()))%").font(.code(.footnote)).foregroundStyle(K.muted) }
             }
         }
         .chartXAxis {
             AxisMarks(values: [0, 10, 20, 30]) { v in
-                AxisValueLabel { Text((v.as(Double.self) ?? 0) == 30 ? "30 d" : "\(Int(v.as(Double.self) ?? 0))").font(.mono(10)).foregroundStyle(K.faint) }
+                AxisValueLabel { Text((v.as(Double.self) ?? 0) == 30 ? "30 d" : "\(Int(v.as(Double.self) ?? 0))").font(.code(.footnote)).foregroundStyle(K.muted) }
             }
         }
         .accessibilityLabel("Vergessenskurve mit und ohne Wiederholung über 30 Tage")

@@ -19,7 +19,11 @@ struct KernelApp: App {
         }
         let c = (try? makeContainer(.automatic)) ?? (try! makeContainer(.none))
         container = c
-        _engine = State(initialValue: Engine(context: c.mainContext))
+        let e = Engine(context: c.mainContext)
+        #if DEBUG
+        ScreenshotHook.apply(e)
+        #endif
+        _engine = State(initialValue: e)
     }
 
     var body: some Scene {
@@ -109,8 +113,8 @@ struct TopBar: View {
                 HStack(spacing: 14) {
                     HStack(spacing: 4) {
                         Image(systemName: "flame").font(.system(size: 12, weight: .semibold))
-                        Text("\(st)").font(.mono(12, .semibold)).foregroundStyle(st > 0 ? K.warn : K.ink)
-                        Text("d").font(.mono(12))
+                        Text("\(st)").font(.code(.footnote, .semibold)).foregroundStyle(st > 0 ? K.warn : K.ink)
+                        Text("d").font(.code(.footnote))
                     }
                     .foregroundStyle(st > 0 ? K.warn : K.muted)
                     HStack(spacing: 5) {
@@ -121,13 +125,13 @@ struct TopBar: View {
                             }
                         }
                         .frame(width: 34, height: 4)
-                        Text("\(min(x, Engine.goal))").font(.mono(12, .semibold)).foregroundStyle(K.ink)
-                        Text("/\(Engine.goal) xp").font(.mono(12)).foregroundStyle(K.muted)
+                        Text("\(min(x, Engine.goal))").font(.code(.footnote, .semibold)).foregroundStyle(K.ink)
+                        Text("/\(Engine.goal) xp").font(.code(.footnote)).foregroundStyle(K.muted)
                     }
                     .fixedSize()
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Tagesziel: \(x) von \(Engine.goal) XP")
-                    if showDebug { DebugMenu() }
+                    if showDebug && E.demoMode { DebugMenu() }
                 }
             }
             .padding(.horizontal, K.gutter)
@@ -172,9 +176,9 @@ struct TabPage<Content: View>: View {
         VStack(spacing: 0) {
             TopBar()
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) { content }
+                VStack(alignment: .leading, spacing: 28) { content }
                     .padding(.horizontal, K.gutter)
-                    .padding(.top, 20).padding(.bottom, 32)
+                    .padding(.top, 24).padding(.bottom, 40)
                     .frame(maxWidth: 560, alignment: .leading)
                     .frame(maxWidth: .infinity)
             }

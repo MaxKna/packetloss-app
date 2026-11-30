@@ -5,6 +5,17 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Lesbarkeit: neue Schriftskala (Seitentitel 30, Überschriften 22, Fließtext 17, Nebentext 15, Metadaten 13 pt), die mit der Textgröße des Systems (Dynamic Type) wächst. Nichts Lesbares ist mehr kleiner als 13 pt; Zeilen im Git-Graphen werden mit größerer Schrift höher.
+- Kontrast: Text nutzt nicht mehr die sehr helle Farbe für Linien, sondern mindestens das gedämpfte Grau (≥ 4,5:1 hell und dunkel).
+- Ruhigere Seiten: Überschriften normal geschrieben statt kleiner Mono-Kleinschrift, weniger Trennlinien, mehr Abstand, Knöpfe und Links mit mindestens 44 pt Tippfläche.
+- Startseite: oben „Heute“ mit einer Zeile Überblick und einer Karte „Als Nächstes“ mit einem großen Knopf; der Git-Graph darunter mit größeren Zeilen und kurzer Metazeile. Die Debug-Zeile „Tag vorspulen“ und der Käfer oben erscheinen nur noch im Demo-Modus (in den Einstellungen bleibt „Debug“).
+- Gedächtnis: oben drei Zahlen (fällig heute, in Wiederholung, sicher gelernt), kompakteres Aktivitätsraster, Konzepte je Abschnitt eingeklappt mit Anzahl und fälligen; eine Zeile zeigt Titel, Fälligkeit und Balken, Antippen zeigt Stufe und Übungen. Vergessenskurve und Erklärung stecken hinter „Wie funktioniert das?“.
+- Lektionen: Rückmeldung nach dem Prüfen ohne Code-Schrift für normale Antworten; die gewählte falsche Option wird nicht noch einmal wiederholt.
+
+### Behoben
+- Der Hinweis auf Beispieldaten im Gedächtnis erscheint nur noch mit dem Beispielinhalt, nicht mit echten Inhalten.
+
 ## [0.8.0] – 2026-11-30
 
 ### Hinzugefügt
