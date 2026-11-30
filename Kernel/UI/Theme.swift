@@ -332,6 +332,10 @@ enum Haptic {
     static func result(_ ok: Bool) {
         let g = UIImpactFeedbackGenerator(style: .soft); g.impactOccurred(intensity: ok ? 0.5 : 0.8)
     }
+    /// Ziehen: Element aufgenommen
+    static func lift() { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
+    /// Ziehen: Element abgelegt
+    static func drop() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5) }
 }
 
 /// Wortmarke „packet loss“: Das „o“ in „loss“ ist das verlorene Bit, ein gestrichelter Ring wie im App-Icon.

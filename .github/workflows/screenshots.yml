@@ -72,6 +72,7 @@ jobs:
           }
           run_all() {  # run_all <suffix>
             local s=$1
+            shot "00-neu-$s"              -plScreen fresh
             shot "01-heute-$s"            -plScreen today
             shot "02-kurse-$s"            -plScreen courses
             shot "03-pfad-$s"             -plScreen path

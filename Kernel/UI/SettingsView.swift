@@ -71,8 +71,9 @@ struct SettingsView: View {
             Button("Entfernen", role: .destructive) { Task { await U.removeDownloads(); E.applyContentUpdate() } }
         }
         .confirmationDialog("Alle Daten zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Zurücksetzen", role: .destructive) { E.reset() }
-        }
+            if E.demoMode { Button("Mit Beispieldaten", role: .destructive) { E.reset(sample: true) } }
+            Button(E.demoMode ? "Leer zurücksetzen" : "Zurücksetzen", role: .destructive) { E.reset() }
+        } message: { Text("Fortschritt und Wiederholungen gehen verloren.") }
     }
 }
 

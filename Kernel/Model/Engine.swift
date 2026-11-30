@@ -128,22 +128,31 @@ final class Engine {
             // Zwei Geräte können vor dem ersten Sync je eine Zeile anlegen: die älteste gewinnt.
             for dup in states.dropFirst() { context.delete(dup) }
         } else {
+            // Neue Installation: leer, ohne Beispiel-Fortschritt
             state = AppState()
             context.insert(state)
-            seed()
         }
         events = (try? context.fetch(FetchDescriptor<ReviewEvent>(sortBy: [SortDescriptor(\.at)]))) ?? []
         replay()
         save()
     }
 
-    private func seed() {
-        for (id, s, last, reps, lapses) in Seed.memories {
+    /// Beispiel-Fortschritt (nur Demo-Modus): Startwerte für einige Atome, XP, Streak, zwei fertige Abschnitte.
+    func applySample() {
+        for (k, (id, s, last, reps, lapses)) in Seed.memories.enumerated() {
             let e = ReviewEvent(kind: .seed, day: last, atomId: id)
             e.seedS = s; e.seedReps = reps; e.seedLapses = lapses
-            e.at = Date.distantPast.addingTimeInterval(Double(events.count))
+            e.at = Date.distantPast.addingTimeInterval(Double(k))
             context.insert(e)
+            events.append(e)
         }
+        state.xp = Seed.xp
+        state.streak = Seed.streak
+        state.lastStreakDay = day - 1
+        state.streakHistory = Seed.streakHistory.map { day + $0 }
+        for (sid, st) in Seed.courses where state.courses[sid] == nil { state.courses[sid] = st }
+        replay()
+        save()
     }
 
     /// Spielt alle Ereignisse in Reihenfolge ab und berechnet daraus den Lernstand.
@@ -189,13 +198,15 @@ final class Engine {
 
     func advanceDay() { state.dayOffset += 1; save() }
 
-    func reset() {
+    /// Alles löschen; danach leer wie eine neue Installation, mit `sample` (Demo-Modus) mit Beispieldaten.
+    func reset(sample: Bool = false) {
         session = nil
         try? context.delete(model: ReviewEvent.self)
         try? context.delete(model: AppState.self)
         try? context.save()
         coursesPath = []
         reload()
+        if sample { applySample() }
     }
 
     // MARK: Scheduler  R = 0.9^(t/S), fällig ab t ≥ round(S)

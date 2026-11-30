@@ -29,6 +29,7 @@ struct LogItem: Hashable {
 }
 
 /// Beispieldaten wie `freshState()` im Prototyp: Hash Maps und HTTP gelten als fertig.
+/// Nur für den Demo-Modus (Debug-Menü „Mit Beispieldaten zurücksetzen“). Neue Installationen starten leer.
 enum Seed {
     static let memories: [(String, Double, Int, Int, Int)] = [
         ("hash-avg", 3, -3, 3, 0),
@@ -36,6 +37,10 @@ enum Seed {
         ("http-idem", 2, -2, 2, 1),
         ("http-status", 5, -6, 3, 0),
     ]
+    static let xp = 340
+    static let streak = 4
+    static let streakHistory = [-4, -3, -2, -1]
+    static let courses = ["hash": "done", "http": "done"]
 }
 
 // MARK: Schema-Versionen
@@ -54,18 +59,20 @@ enum SchemaV1: VersionedSchema {
         var startDate: Date = Date.distantPast
         /// Debug: „Tag vorspulen“ addiert hier einen Tag.
         var dayOffset: Int = 0
-        var xp: Int = 340
-        var streak: Int = 4
+        // Standardwerte seit 0.8.1: Eine neue Installation startet bei null (vorher Beispiel-Fortschritt).
+        // Nur die Standardwerte geändert, Namen und Typen bleiben (CloudKit, Leichtgewicht-Migration).
+        var xp: Int = 0
+        var streak: Int = 0
         var lastStreakDay: Int = -1
         /// Tage, an denen der Streak gezählt hat (für das Aktivitätsraster).
-        var streakHistory: [Int] = [-4, -3, -2, -1]
+        var streakHistory: [Int] = []
         var langs: [String] = ["py"]
         var codeTab: String = "py"
         var path: String = "algo"
         var xpDayDay: Int = -999
         var xpDayValue: Int = 0
         /// Abschnitt → "active" | "done"
-        var courses: [String: String] = ["hash": "done", "http": "done"]
+        var courses: [String: String] = [:]
         var watch: [String] = []
         /// Ergebnis der Kurs-Einstufung pro Lektion: known | partial | new
         var place: [String]?
