@@ -81,6 +81,8 @@ jobs:
             shot "07-lektion-erklaerung-$s" -plScreen lesson -plSection bigo -plLesson 0 -plStep 0
             shot "08-lektion-frage-$s"    -plScreen lesson -plSection bigo -plLesson 0 -plStep 2
             shot "09-lektion-antwort-$s"  -plScreen lesson -plSection bigo -plLesson 0 -plStep 2 -plAnswer 1
+            shot "11-lektion-buckets-$s"  -plScreen lesson -plSection demo -plLesson 3 -plStep 0
+            shot "12-lektion-terminal-$s" -plScreen lesson -plSection demo -plLesson 3 -plStep 1
           }
           xcrun simctl ui "$UDID" content_size large
           xcrun simctl ui "$UDID" appearance light; run_all hell
@@ -93,7 +95,7 @@ jobs:
           shot "04-abschnitt-gross"      -plScreen section
           xcrun simctl ui "$UDID" content_size large
           # Rundgang: je Schritttyp ein Beispiel
-          for k in $(seq 0 16); do shot "10-rundgang-$(printf %02d "$k")-hell" -plScreen showcase -plStep "$k"; done
+          for k in $(seq 0 20); do shot "10-rundgang-$(printf %02d "$k")-hell" -plScreen showcase -plStep "$k"; done
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

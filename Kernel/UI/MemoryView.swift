@@ -181,6 +181,9 @@ struct Heatmap: View {
                     .aspectRatio(1, contentMode: .fit)
             }
         }
+        // Kleine Kästchen statt seitenbreiter Fläche
+        .frame(maxWidth: 12 * 20 + 11 * 3, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement()
         .accessibilityLabel("Lerntage der letzten 12 Wochen: \(on.filter { $0 > today - 84 }.count)")
     }

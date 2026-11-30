@@ -23,7 +23,12 @@ struct BackLink: View {
     @Environment(Engine.self) private var E
     var body: some View {
         Button { if !E.coursesPath.isEmpty { E.coursesPath.removeLast() } } label: {
-            Text("← \(text)").font(.code(.footnote)).foregroundStyle(K.muted)
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.ui(.callout, .semibold))
+                Text(text)
+            }
+            .font(.ui(.callout, .medium)).foregroundStyle(K.muted)
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -34,7 +39,7 @@ struct PathList: View {
     var body: some View {
         TabPage {
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: "\(E.paths.count) lernpfade · \(Set(E.paths.flatMap(\.sections)).count) abschnitte")
+                Eyebrow(text: "\(E.paths.count) Lernpfade · \(Set(E.paths.flatMap(\.sections)).count) Abschnitte")
                 Text("Lernpfade").font(.ui(.largeTitle, .semibold)).tracking(-0.5)
                 Text("Jeder Pfad ist eine empfohlene Reihenfolge. Jeden Abschnitt kannst du auch einzeln starten.")
                     .font(.ui(.body)).foregroundStyle(K.muted)
@@ -68,7 +73,7 @@ struct PathTile: View {
                 Illo(kind: P.art, color: c)
                     .padding(.horizontal, 28).padding(.vertical, 16)
                 if home {
-                    Text("● startseite").font(.code(.footnote, .medium)).foregroundStyle(c)
+                    Text("Startseite").font(.code(.footnote, .medium)).foregroundStyle(c)
                         .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(K.surface.opacity(0.85), in: Capsule())
                         .padding(8)
@@ -81,15 +86,15 @@ struct PathTile: View {
                 Text(P.name).font(.ui(.body, .semibold)).tracking(-0.2)
                     .foregroundStyle(K.ink).lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                Text("\(P.sections.count) abschnitte · \(Fmt.dur(total))").font(.code(.footnote)).foregroundStyle(K.muted)
+                Text("\(P.sections.count) Abschnitte · \(Fmt.dur(total))").font(.ui(.footnote)).foregroundStyle(K.muted)
                 Segs(path: P).padding(.top, 2)
                 Group {
                     if let a = active {
-                        Text("weiter: \(E.C.section(a).name.lowercased()) →").foregroundStyle(c)
+                        Text("Weiter: \(E.C.section(a).name)").foregroundStyle(c)
                     } else if done > 0 {
                         Text("\(done) von \(P.sections.count) fertig").foregroundStyle(K.muted)
                     } else {
-                        Text("noch nicht begonnen").foregroundStyle(K.muted)
+                        Text("Noch nicht begonnen").foregroundStyle(K.muted)
                     }
                 }
                 .font(.code(.footnote)).lineLimit(1)
@@ -121,17 +126,16 @@ struct PathDetail: View {
         let P = E.path(pid) ?? E.paths[0], c = K.path(P.color)
         let total = P.sections.reduce(0) { $0 + E.C.section($1).minutes }
         TabPage {
-            BackLink(text: "lernpfade")
+            BackLink(text: "Lernpfade")
             ZStack(alignment: .topTrailing) {
                 Illo(kind: P.art, color: c).frame(width: 150, height: 100).opacity(0.16).offset(x: 6, y: -10)
                 VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: "pfad/\(P.id)")
                     Text(P.name).font(.ui(.largeTitle, .semibold)).tracking(-0.5)
                     Text(P.desc).font(.ui(.body)).foregroundStyle(K.ink2)
-                    Text("\(P.sections.count) abschnitte · \(Fmt.dur(total))").font(.code(.footnote)).foregroundStyle(K.muted)
+                    Text("\(P.sections.count) Abschnitte · \(Fmt.dur(total))").font(.ui(.footnote)).foregroundStyle(K.muted)
                     Segs(path: P)
                     if E.state.path == pid {
-                        Text("● auf deiner startseite").font(.code(.footnote)).foregroundStyle(c)
+                        Text("Auf deiner Startseite").font(.ui(.footnote, .medium)).foregroundStyle(c)
                     } else {
                         Button("Auf die Startseite") { E.setHomePath(pid) }.kButton(.outline, small: true, full: false)
                     }
@@ -139,7 +143,8 @@ struct PathDetail: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 10) {
-                Label2(text: "abschnitte · empfohlene reihenfolge, jeder einzeln startbar")
+                Label2(text: "Abschnitte")
+                Note(text: "Empfohlene Reihenfolge. Jeden Abschnitt kannst du auch einzeln starten.")
                 VStack(spacing: 0) {
                     ForEach(Array(P.sections.enumerated()), id: \.offset) { i, sid in
                         NavigationLink(value: Route.section(sid)) { SectionRow(sid: sid, idx: i, P: P) }.buttonStyle(.plain)
@@ -162,7 +167,7 @@ struct StatusText: View {
             st == "active" ? ("aktiv", E.color(of: sid)) :
             s.soon ? (E.state.watch.contains(sid) ? ("vorgemerkt", K.warn) : ("bald", K.muted)) :
             ("verfügbar", K.ink)
-        Text(t).font(.code(.footnote)).foregroundStyle(c)
+        Text(t.sentenceCased).font(.ui(.footnote, .medium)).foregroundStyle(c)
     }
 }
 
@@ -178,7 +183,7 @@ struct SectionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let a = E.C.addonOf(sid) { AddonBadge(addon: a, color: E.color(of: sid, in: P)) }
                 Text(s.name).font(.ui(.headline, .semibold)).foregroundStyle(soon ? K.muted : K.ink)
-                Text("\(s.sub) · \(s.lessons.count) lektionen" + (others.isEmpty ? "" : " · auch in \(others.map(\.short).joined(separator: ", "))"))
+                Text("\(s.sub) · \(s.lessons.count) Lektionen" + (others.isEmpty ? "" : " · auch in \(others.map(\.short).joined(separator: ", "))"))
                     .font(.ui(.callout)).foregroundStyle(K.muted)
             }
             Spacer(minLength: 8)
@@ -203,17 +208,17 @@ struct SectionDetail: View {
         let c = E.color(of: sid, in: P)
         let others = E.pathsOf(sid).filter { $0.id != P.id }
         TabPage {
-            BackLink(text: P.name.lowercased())
+            BackLink(text: P.name)
             if let a = E.C.addonOf(sid), a.brand != nil { BrandBanner(addon: a) }
             ZStack(alignment: .topTrailing) {
                 Illo(kind: s.art, color: c).frame(width: 150, height: 100).opacity(0.16).offset(x: 6, y: -10)
                 VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: "§\(Fmt.pad((P.sections.firstIndex(of: sid) ?? 0) + 1)) · \(s.level.lowercased()) · \(s.lessons.count) lektionen · \(Fmt.dur(s.minutes))")
+                    Eyebrow(text: "§\(Fmt.pad((P.sections.firstIndex(of: sid) ?? 0) + 1)) · \(s.level) · \(s.lessons.count) Lektionen · \(Fmt.dur(s.minutes))")
                     if let a = E.C.addonOf(sid), a.brand == nil { AddonBadge(addon: a, color: c) }
                     Text(s.name).font(.ui(.largeTitle, .semibold)).tracking(-0.5)
                     Text(s.desc).font(.ui(.body)).foregroundStyle(K.ink2)
                     if !others.isEmpty {
-                        Text("auch im pfad \(others.map(\.name).joined(separator: ", "))").font(.code(.footnote)).foregroundStyle(K.muted)
+                        Text("Auch im Pfad \(others.map(\.name).joined(separator: ", "))").font(.ui(.footnote)).foregroundStyle(K.muted)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,7 +248,7 @@ struct SectionDetail: View {
                             Button { E.coursesPath.append(.section(pid)) } label: {
                                 Text((met ? "✓ " : "") + E.C.section(pid).name).font(.code(.footnote))
                                     .foregroundStyle(met ? K.ok : K.ink)
-                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .padding(.horizontal, 12).frame(minHeight: 44)
                                     .background(K.surface, in: RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(met ? K.ok.opacity(0.4) : K.line2))
                             }
@@ -273,7 +278,7 @@ struct SectionDetail: View {
             Button(w ? "✓ Vorgemerkt" : "Vormerken") { E.toggleWatch(sid) }.kButton(.outline, small: true, full: false)
         } else if st == "done" {
             let due = E.C.atomsOf(sid).filter(E.isDue).count
-            Eyebrow(text: "status: fertig")
+            Eyebrow(text: "Fertig", color: K.ok)
             Text("Die Konzepte sind in der Wiederholung" + (due > 0 ? ", \(due) davon heute fällig." : " und gerade nicht fällig.")).font(.ui(.body))
             RBar(r: E.topicR(sid))
             if due > 0 {
@@ -283,7 +288,7 @@ struct SectionDetail: View {
             let next = E.nextLesson(sid)
             let playable = next.map { s.isPlayable($0) } ?? false
             let hasPlacement = E.C.placement[sid] != nil
-            Eyebrow(text: "status: aktiv")
+            Eyebrow(text: "Aktiv", color: c)
             if let n = next {
                 Text("Nächste Lektion: \(Fmt.pad(n + 1)) · \(s.lessons[n].t ?? "")" + (playable ? "" : ". Noch nicht spielbar.")).font(.ui(.body))
             } else {
@@ -293,7 +298,7 @@ struct SectionDetail: View {
                 Button("Lektion \(Fmt.pad(n + 1)) starten →") { E.startSession(.lesson, topic: sid, lesson: n) }
                     .kButton(.path(c), small: true, full: false)
                 if E.overBudget(sid, n) {
-                    Text("tagesbudget erreicht · neu heute \(E.newToday)/\(E.newBudget)").font(.code(.footnote)).foregroundStyle(K.muted)
+                    Text("Tagesbudget erreicht: heute \(E.newToday) von \(E.newBudget) neu").font(.ui(.footnote)).foregroundStyle(K.muted)
                 }
             } else if let f = s.firstPlayable {
                 Button("Lektion \(Fmt.pad(f + 1)) nochmal üben →") { E.startSession(.lesson, topic: sid, lesson: f) }
@@ -302,12 +307,12 @@ struct SectionDetail: View {
             if hasPlacement {
                 if E.state.place != nil {
                     HStack(spacing: 4) {
-                        Text("einstufung: \(E.placeCount("known")) bekannt · \(E.placeCount("partial")) kürzer · \(E.placeCount("new")) neu ·").font(.code(.footnote)).foregroundStyle(K.muted)
+                        Text("Einstufung: \(E.placeCount("known")) bekannt · \(E.placeCount("partial")) kürzer · \(E.placeCount("new")) neu ·").font(.ui(.footnote)).foregroundStyle(K.muted)
                         MonoLink(text: "neu einstufen") { E.startSession(.placement, topic: sid) }
                     }
                 } else {
                     HStack(spacing: 4) {
-                        Text("vorwissen?").font(.code(.footnote)).foregroundStyle(K.muted)
+                        Text("Vorwissen?").font(.ui(.footnote)).foregroundStyle(K.muted)
                         MonoLink(text: "einstufung nachholen") { E.startSession(.placement, topic: sid) }
                     }
                 }
@@ -325,7 +330,7 @@ struct SectionDetail: View {
                 Note(text: "Startet direkt mit Lektion \(Fmt.pad(f + 1)). Ohne Vorwissen der beste Weg.")
             }
         } else {
-            Eyebrow(text: "status: verfügbar")
+            Eyebrow(text: "Verfügbar")
             Text("Für diesen Abschnitt gibt es noch keine spielbaren Lektionen.").font(.ui(.body))
         }
     }
@@ -367,7 +372,7 @@ struct LessonRail: View {
                                 Spacer()
                                 Text("\(L.min) min").font(.code(.footnote)).foregroundStyle(K.muted)
                             }
-                            .padding(.vertical, 9)
+                            .padding(.vertical, 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -384,8 +389,8 @@ struct LessonRail: View {
             if !L.k.isEmpty { Text(L.k).font(.ui(.body)).foregroundStyle(K.ink2) }
             if E.C.section(sid).isPlayable(i), ns != .locked {
                 let known = E.placeResult(sid, i) == "known", learned = E.lessonLearned(sid, i)
-                Text(known ? "status: laut einstufung bekannt" : learned ? "status: erledigt"
-                     : E.overBudget(sid, i) ? "status: bereit · tagesbudget erreicht" : "status: bereit").font(.code(.footnote)).foregroundStyle(K.muted)
+                Text(known ? "Laut Einstufung bekannt" : learned ? "Erledigt"
+                     : E.overBudget(sid, i) ? "Bereit · Tagesbudget erreicht" : "Bereit").font(.ui(.footnote)).foregroundStyle(K.muted)
                 HStack(spacing: 14) {
                     Button((known ? "Trotzdem ansehen" : learned ? "Nochmal üben" : "Starten") + " →") { E.startSection(.lesson, section: sid, lesson: i) }
                         .kButton(.path(color), small: true, full: false)
@@ -394,11 +399,11 @@ struct LessonRail: View {
                     }
                 }
             } else {
-                Text(ns == .done ? "status: erledigt · konzepte in der wiederholung"
-                     : ns == .known ? "status: laut einstufung bekannt · direkt in der wiederholung"
-                     : ns == .current ? "status: als nächstes · im prototyp noch nicht gebaut"
-                     : "status: gesperrt · wird frei nach \(Fmt.pad(i))")
-                    .font(.code(.footnote)).foregroundStyle(K.muted)
+                Text(ns == .done ? "Erledigt · Konzepte in der Wiederholung"
+                     : ns == .known ? "Laut Einstufung bekannt · direkt in der Wiederholung"
+                     : ns == .current ? "Als Nächstes · noch nicht gebaut"
+                     : "Gesperrt · wird frei nach \(Fmt.pad(i))")
+                    .font(.ui(.footnote)).foregroundStyle(K.muted)
             }
         }
     }
@@ -464,7 +469,7 @@ struct BrandBanner: View {
         HStack(alignment: .firstTextBaseline) {
             BrandMark(addon: addon, color: c)
             Spacer()
-            Text("add-on · \(addon.name.lowercased())").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text("Add-on · \(addon.name)").font(.ui(.footnote)).foregroundStyle(K.muted)
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .background(c.opacity(0.08))

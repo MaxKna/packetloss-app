@@ -176,9 +176,9 @@ struct TabPage<Content: View>: View {
         VStack(spacing: 0) {
             TopBar()
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) { content }
+                VStack(alignment: .leading, spacing: 28) { content }
                     .padding(.horizontal, K.gutter)
-                    .padding(.top, 20).padding(.bottom, 32)
+                    .padding(.top, 24).padding(.bottom, 40)
                     .frame(maxWidth: 560, alignment: .leading)
                     .frame(maxWidth: .infinity)
             }

@@ -364,8 +364,8 @@ struct SessionView: View {
                 }
             }()
             Foot(kind: .ok) {
-                Text(headline).font(.mono(14, .semibold)).foregroundStyle(K.ok)
-                if let e = p?.explain { Text(Inline.render(e)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                Text(headline.sentenceCased).font(.ui(.headline, .semibold)).foregroundStyle(K.ok)
+                if let e = p?.explain { Text(Inline.render(e)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
                 Button("Weiter") { S.next() }.kButton(.ok)
             }
         } else {
