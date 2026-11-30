@@ -77,6 +77,31 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
+    /// Demo-Modus: jeden Schritttyp mit einem echten Beispiel ansehen, ohne Bewertung
+    @ViewBuilder var showcaseList: some View {
+        let items = SessionModel.showcaseItems(E.C).map(\.item)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Schritttypen ansehen").font(.sans(15, .semibold))
+                Flow(spacing: 8) {
+                    pill("Alle nacheinander") { E.startShowcase() }
+                    ForEach(items, id: \.type) { it in pill(it.label) { E.startShowcase(it.type) } }
+                }
+                Note(text: "Je ein Beispiel aus den Lektionen. Antworten zählen nicht für den Lernstand.")
+            }
+        }
+    }
+
+    private func pill(_ label: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptic.tap(); action() } label: {
+            Text(label).font(.mono(13)).foregroundStyle(K.ink)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(K.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(K.line2))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// Lernen: Tagesbudget für neue Atome und Demo-Modus, pro Gerät
     var learnSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -114,6 +139,7 @@ extension SettingsView {
             .padding(14)
             .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+            if E.demoMode { showcaseList }
         }
     }
 

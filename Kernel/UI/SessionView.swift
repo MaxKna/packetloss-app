@@ -62,8 +62,13 @@ struct SessionView: View {
 
     @ViewBuilder var content: some View {
         if S.atEnd {
-            if S.kind == .placement { PlacementResults(S: S) } else { Results(S: S) }
+            switch S.kind {
+            case .placement: PlacementResults(S: S)
+            case .showcase: showcaseEnd
+            default: Results(S: S)
+            }
         } else if let st = S.current {
+            if S.kind == .showcase { showcaseTag }
             switch st {
             case .cardSearch(let p), .doubling(let p), .name(let p): ExploreView(S: S, step: p, color: pathColor)
             case .topology(let p): TopologyView(S: S, step: p, color: pathColor)
@@ -75,6 +80,26 @@ struct SessionView: View {
             default: QuestionBody(S: S, st: st, color: pathColor)
             }
         }
+    }
+
+    /// Rundgang: welcher Schritttyp, woher das Beispiel stammt, Überspringen
+    @ViewBuilder var showcaseTag: some View {
+        if let it = S.showcase[safe: S.i] {
+            VStack(alignment: .leading, spacing: 6) {
+                Tag2(text: "rundgang · \(it.label.lowercased()) · \(it.type)", color: pathColor)
+                HStack(spacing: 12) {
+                    Note(text: "beispiel aus \(E.C.sections[it.section]?.name ?? it.section) · lektion \(Fmt.pad(it.lesson + 1))", mono: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(S.i + 1 < S.steps.count ? "Überspringen" : "Beenden") { S.next() }.kButton(.outline, small: true, full: false)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder var showcaseEnd: some View {
+        H2("Rundgang beendet", size: 24)
+        Text("\(S.steps.count == 1 ? "Ein Schritttyp" : "\(S.steps.count) Schritttypen") angesehen. Der Lernstand ist unverändert.")
+            .font(.sans(15)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder var offer: some View {
@@ -91,7 +116,7 @@ struct SessionView: View {
 
     @ViewBuilder var foot: some View {
         if S.atEnd {
-            Foot { Button("Zum Pfad") { E.endSession() }.kButton() }
+            Foot { Button(S.kind == .showcase ? "Fertig" : "Zum Pfad") { E.endSession() }.kButton() }
         } else if let st = S.current {
             switch st {
             case let .topology(p) where p.ask != nil && S.topologyExplored(p) && !S.askStarted:
