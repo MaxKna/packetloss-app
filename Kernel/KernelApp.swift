@@ -19,7 +19,11 @@ struct KernelApp: App {
         }
         let c = (try? makeContainer(.automatic)) ?? (try! makeContainer(.none))
         container = c
-        _engine = State(initialValue: Engine(context: c.mainContext))
+        let e = Engine(context: c.mainContext)
+        #if DEBUG
+        ScreenshotHook.apply(e)
+        #endif
+        _engine = State(initialValue: e)
     }
 
     var body: some Scene {
