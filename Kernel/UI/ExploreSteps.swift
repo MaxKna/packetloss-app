@@ -39,8 +39,8 @@ struct SortStepView: View {
     private var items: [LessonStep.SortItem] { step.sortItems ?? [] }
 
     var body: some View {
-        StepHeader(tag: "entdecken · reihenfolge", step: step, color: color)
-        Text((S.sortSolved ? "richtige reihenfolge" : "tippe einen schritt an und verschieb ihn mit den pfeilen").sentenceCased)
+        StepHeader(tag: "Entdecken · Reihenfolge", step: step, color: color)
+        Text((S.sortSolved ? "Richtige Reihenfolge" : "Tippe einen Schritt an und verschieb ihn mit den Pfeilen").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 8) {
             ForEach(Array(S.sortOrder.enumerated()), id: \.element) { pos, item in
@@ -126,8 +126,8 @@ struct MatchStepView: View {
     private func number(right r: Int) -> Int? { S.matchLinks.first { $0.value == r }.map { $0.key + 1 } }
 
     var body: some View {
-        StepHeader(tag: "entdecken · zuordnen", step: step, color: color)
-        Text((S.matchSolved ? "alle paare stimmen" : S.matchSel != nil ? "jetzt rechts das passende antippen" : "tippe links an, dann rechts").sentenceCased)
+        StepHeader(tag: "Entdecken · Zuordnen", step: step, color: color)
+        Text((S.matchSolved ? "Alle Paare stimmen" : S.matchSel != nil ? "Jetzt rechts das Passende antippen" : "Tippe links an, dann rechts").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 8) {
@@ -200,7 +200,7 @@ struct SubnetStepView: View {
 
     var body: some View {
         let range = SessionModel.subnetRange(step)
-        StepHeader(tag: "entdecken · subnetz", step: step, color: color)
+        StepHeader(tag: "Entdecken · Subnetz", step: step, color: color)
         if let net = Subnet(address: step.address ?? "", prefix: S.subPrefix) {
             VStack(alignment: .leading, spacing: 14) {
                 Text(net.notation).font(.mono(24, .medium)).monospacedDigit()
@@ -241,7 +241,7 @@ struct SubnetStepView: View {
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+                    Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
                     Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text("Stell das Präfix ein und tippe auf „Prüfen“.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }
@@ -355,11 +355,11 @@ struct TraceStepView: View {
     }
 
     var body: some View {
-        StepHeader(tag: "entdecken · paketweg", step: step, color: color)
+        StepHeader(tag: "Entdecken · Paketweg", step: step, color: color)
         HStack {
-            Text((asking ? "tippe das gerät an" : "folge dem paket").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text((asking ? "Tippe das Gerät an" : "Folge dem Paket").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             Spacer()
-            Text(("schritt \(min(S.hop + 1, hops.count))/\(hops.count)").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
+            Text("Schritt \(min(S.hop + 1, hops.count))/\(hops.count)").font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
         NetPlan(nodes: nodes, links: step.links ?? [], color: color,
                 hot: hotLink,
@@ -416,7 +416,7 @@ struct TraceStepView: View {
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+                    Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
                     Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text("Tippe das Gerät im Plan an.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }

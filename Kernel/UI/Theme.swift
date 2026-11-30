@@ -168,7 +168,11 @@ struct Hairline: View {
 
 extension String {
     /// Erster Buchstabe groß („lernziele“ → „Lernziele“)
-    var sentenceCased: String { prefix(1).uppercased() + dropFirst() }
+    /// Großschreibung am Satzanfang (erster Buchstabe, Zeichen wie „✓ “ davor bleiben). Nomen müssen im Text schon groß stehen.
+    var sentenceCased: String {
+        guard let i = firstIndex(where: \.isLetter) else { return self }
+        return self[..<i] + self[i].uppercased() + self[index(after: i)...]
+    }
 }
 
 /// Abschnittsüberschrift einer Seite: Satzanfang groß, ohne Linie

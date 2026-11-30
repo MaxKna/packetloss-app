@@ -96,7 +96,7 @@ struct SessionView: View {
     @ViewBuilder var showcaseTag: some View {
         if let it = S.showcase[safe: S.i] {
             VStack(alignment: .leading, spacing: 6) {
-                Tag2(text: "rundgang · \(it.label.lowercased()) · \(it.type)", color: pathColor)
+                Tag2(text: "Rundgang · \(it.label) · \(it.type)", color: pathColor)
                 HStack(spacing: 12) {
                     Note(text: "beispiel aus \(E.C.sections[it.section]?.name ?? it.section) · lektion \(Fmt.pad(it.lesson + 1))", mono: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,7 +114,7 @@ struct SessionView: View {
 
     @ViewBuilder var offer: some View {
         let known = E.placeResult(S.section, S.lessonIndex) == "known"
-        Tag2(text: "aus deiner einstufung", color: K.muted)
+        Tag2(text: "Aus deiner Einstufung", color: K.muted)
         H2(known ? "Das kennst du schon" : "Einiges davon kennst du schon")
         Text(known
              ? "Laut Einstufung kennst du diese Lektion. Ihre Konzepte sind schon für eine Wiederholung eingeplant. Du kannst sie trotzdem ganz durchgehen oder direkt zu den Abfragen springen."
@@ -180,9 +180,9 @@ struct SessionView: View {
             }()
             let headline: String? = {
                 switch st {
-                case .sort: return "✓ richtige reihenfolge"
-                case .match: return "✓ alle paare stimmen"
-                case .trace: return "✓ angekommen"
+                case .sort: return "✓ Richtige Reihenfolge"
+                case .match: return "✓ Alle Paare stimmen"
+                case .trace: return "✓ Angekommen"
                 default: return nil
                 }
             }()
@@ -244,14 +244,14 @@ struct SessionView: View {
                 }
             }()
             let headline: String = {
-                if revealed { return "lösung gezeigt" }
+                if revealed { return "Lösung gezeigt" }
                 switch st {
-                case .fill: return "✓ alle lücken stimmen"
-                case .bugline: return "✓ fehler gefunden"
-                case .stepper: return "✓ durchgerechnet"
-                case .gitgraph: return S.gitS.executed ? "✓ ausgeführt" : "✓ richtig vorhergesagt"
-                case .sequence: return "✓ richtige reihenfolge"
-                case .estimate: return "✓ gut geschätzt"
+                case .fill: return "✓ Alle Lücken stimmen"
+                case .bugline: return "✓ Fehler gefunden"
+                case .stepper: return "✓ Durchgerechnet"
+                case .gitgraph: return S.gitS.executed ? "✓ Ausgeführt" : "✓ Richtig vorhergesagt"
+                case .sequence: return "✓ Richtige Reihenfolge"
+                case .estimate: return "✓ Gut geschätzt"
                 default: return "✓"
                 }
             }()
@@ -356,10 +356,10 @@ struct SessionView: View {
             }()
             let headline: String = {
                 switch st {
-                case .buckets: return S.bucketS.revealed ? "lösung gezeigt" : "✓ alles richtig einsortiert"
-                case .terminal: return "✓ alle befehle ausgeführt"
-                case .packet: return "✓ alle felder gefunden"
-                case .sim: return S.simS.revealed ? "lösung gezeigt" : "✓ richtig beobachtet"
+                case .buckets: return S.bucketS.revealed ? "Lösung gezeigt" : "✓ Alles richtig einsortiert"
+                case .terminal: return "✓ Alle Befehle ausgeführt"
+                case .packet: return "✓ Alle Felder gefunden"
+                case .sim: return S.simS.revealed ? "Lösung gezeigt" : "✓ Richtig beobachtet"
                 default: return "✓"
                 }
             }()
@@ -458,12 +458,23 @@ struct SessionView: View {
                 if !ok, let why = q.why(S.sel) {
                     FbText(why)
                 }
-                FbText(q.explain)
+                // Nach „Richtig wäre: …“ nicht dieselbe Antwort noch einmal als Erklärung
+                if !(!ok && Self.sameText(q.explain, q.rightText)) { FbText(q.explain) }
                 if !ok && isQ { Text("Kommt in dieser Session nochmal, anders gefragt.").font(.ui(.footnote)).foregroundStyle(K.muted) }
                 if ok, let sched { Text(sched).font(.ui(.footnote)).foregroundStyle(K.muted) }
                 Button("Weiter") { S.next() }.kButton(ok ? .ok : .bad)
             }
         }
+    }
+
+    /// Gleicher Text bis auf Leerraum und Schlusspunkt
+    static func sameText(_ a: String, _ b: String) -> Bool {
+        func norm(_ s: String) -> String {
+            var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            while let l = t.last, ".!".contains(l) { t.removeLast() }
+            return t.lowercased()
+        }
+        return norm(a) == norm(b)
     }
 
     func doCheck() {
@@ -562,13 +573,13 @@ struct QuestionBody: View {
     @ViewBuilder var tag: some View {
         switch st {
         case let .cp(i):
-            Tag2(text: "einstufung · frage \(i + 1)/\(S.steps.count) · lektion \(Fmt.pad((S.question(st)?.lesson ?? 0) + 1))", color: K.muted)
-        case .check: Tag2(text: "einstufung · wird nicht bewertet", color: K.muted)
-        case .predict: Tag2(text: "vorhersage", color: color)
+            Tag2(text: "Einstufung · Frage \(i + 1)/\(S.steps.count) · Lektion \(Fmt.pad((S.question(st)?.lesson ?? 0) + 1))", color: K.muted)
+        case .check: Tag2(text: "Einstufung · wird nicht bewertet", color: K.muted)
+        case .predict: Tag2(text: "Vorhersage", color: color)
         case let .q(atom, _, review, retry):
-            if retry { Tag2(text: "nochmal · anders gefragt", color: K.bad) }
-            else if review { Tag2(text: "wiederholung · \(E.C.section(E.C.atom(atom).topic).name.lowercased())", color: K.warn) }
-            else { Tag2(text: S.question(st)?.kind == .transfer ? "abfrage · anwenden" : "abfrage", color: color) }
+            if retry { Tag2(text: "Nochmal · anders gefragt", color: K.bad) }
+            else if review { Tag2(text: "Wiederholung · \(E.C.section(E.C.atom(atom).topic).name)", color: K.warn) }
+            else { Tag2(text: S.question(st)?.kind == .transfer ? "Abfrage · anwenden" : "Abfrage", color: color) }
         default: EmptyView()
         }
     }
@@ -678,7 +689,7 @@ struct ExploreView: View {
 
     func gameHead(_ target: Int, _ counter: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("gesucht ").font(.ui(.body)).foregroundStyle(K.muted) + Text("\(target)").font(.mono(17, .semibold)).foregroundStyle(K.ink)
+            Text("Gesucht ").font(.ui(.body)).foregroundStyle(K.muted) + Text("\(target)").font(.mono(17, .semibold)).foregroundStyle(K.ink)
             Spacer()
             Text(counter).font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
@@ -686,7 +697,7 @@ struct ExploreView: View {
 
     @ViewBuilder var unsorted: some View {
         let n = S.upUnsorted.count, total = S.count, t = S.target
-        header("entdecken")
+        header("Entdecken")
         gameHead(t, "\(n) aufgedeckt")
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
             ForEach(S.cards.indices, id: \.self) { i in
@@ -705,7 +716,7 @@ struct ExploreView: View {
 
     @ViewBuilder var sorted: some View {
         let f = S.flips, left = S.found ? 1 : S.hi - S.lo + 1, mx = S.maxTries
-        header("entdecken")
+        header("Entdecken")
         gameHead(S.target, "\(f) versuch\(f == 1 ? "" : "e") · \(left) möglich")
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
             ForEach(S.cards.indices, id: \.self) { i in
@@ -728,7 +739,7 @@ struct ExploreView: View {
 
     @ViewBuilder var double: some View {
         let n = S.dn, lg = Int(log2(Double(n + 1)).rounded()), show = S.lastOpDouble
-        header("entdecken")
+        header("Entdecken")
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("n =").font(.code(.callout)).foregroundStyle(K.muted)
@@ -774,7 +785,7 @@ struct ExploreView: View {
     }
 
     @ViewBuilder var names: some View {
-        header("benennen")
+        header("Benennen")
         VStack(spacing: 0) {
             Hairline()
             ForEach(step.items ?? [], id: \.self) { it in
@@ -809,7 +820,7 @@ struct KPI: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.mono(22, .medium)).monospacedDigit().foregroundStyle(ok ? K.ok : K.ink)
-            Text(label).font(.code(.footnote)).foregroundStyle(K.muted)
+            Text(label).font(.ui(.footnote)).foregroundStyle(K.muted)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -842,15 +853,15 @@ struct Results: View {
         let x = E.xpToday
         let goalHit = S.goalBefore < Engine.goal && x >= Engine.goal
         VStack(alignment: .leading, spacing: 6) {
-            Tag2(text: S.kind == .lesson ? "lektion abgeschlossen" : "wiederholung abgeschlossen", color: E.color(of: S))
+            Tag2(text: S.kind == .lesson ? "Lektion abgeschlossen" : "Wiederholung abgeschlossen", color: E.color(of: S))
             H2(S.kind == .lesson ? "\(E.C.sections[S.section]?.name ?? "") · \(Fmt.pad(S.lessonIndex + 1)) \(E.C.sections[S.section]?.lessons[safe: S.lessonIndex]?.t ?? "")" : "\(ids.count) Konzept\(ids.count == 1 ? "" : "e") wiederholt", size: 24)
             Text(okN == ids.count ? "Alles beim ersten Versuch richtig." : "\(okN) von \(ids.count) beim ersten Versuch richtig. Der Rest kommt morgen wieder.")
                 .font(.ui(.body)).foregroundStyle(K.muted)
         }
         KPIRow(items: [
-            KPI(value: "\(okN)/\(ids.count)", label: "korrekt", ok: true),
-            KPI(value: "+\(S.xp)", label: "xp"),
-            KPI(value: "\(min(x, Engine.goal))/\(Engine.goal)", label: goalHit ? "tagesziel ✓" : "tagesziel", ok: x >= Engine.goal),
+            KPI(value: "\(okN)/\(ids.count)", label: "Korrekt", ok: true),
+            KPI(value: "+\(S.xp)", label: "XP"),
+            KPI(value: "\(min(x, Engine.goal))/\(Engine.goal)", label: goalHit ? "Tagesziel ✓" : "Tagesziel", ok: x >= Engine.goal),
         ])
         VStack(alignment: .leading, spacing: 10) {
             Week()
@@ -874,18 +885,18 @@ struct Results: View {
             }
         }
         if S.kind == .lesson, let n = E.nextLesson(S.section), let L = E.C.sections[S.section]?.lessons[safe: n] {
-            Note(text: "als nächstes: \(Fmt.pad(n + 1)) · \((L.t ?? "").lowercased()) · \(L.k.components(separatedBy: ":").first ?? "")", mono: true)
+            Note(text: "Als Nächstes: \(Fmt.pad(n + 1)) · \(L.t ?? "") · \(L.k.components(separatedBy: ":").first ?? "")")
         }
     }
 
     @ViewBuilder func streakLine(left: Int) -> some View {
         switch S.streakResult {
         case .counted:
-            Text("streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) \(E.state.streak == 1 ? "tag" : "tage")").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute gezählt").foregroundStyle(K.muted)
+            Text("Streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) \(E.state.streak == 1 ? "Tag" : "Tage")").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute gezählt").foregroundStyle(K.muted)
         case .already:
-            Text("streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) tage").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute schon gezählt").foregroundStyle(K.muted)
+            Text("Streak ").foregroundStyle(K.muted) + Text("\(E.state.streak) Tage").foregroundStyle(K.ok).fontWeight(.semibold) + Text(" · heute schon gezählt").foregroundStyle(K.muted)
         default:
-            Text("streak ").foregroundStyle(K.muted) + Text("offen").foregroundStyle(K.warn).fontWeight(.semibold) + Text(" · noch \(left) wiederholung\(left > 1 ? "en" : "") fällig, dann zählt der tag").foregroundStyle(K.muted)
+            Text("Streak ").foregroundStyle(K.muted) + Text("offen").foregroundStyle(K.warn).fontWeight(.semibold) + Text(" · noch \(left) Wiederholung\(left > 1 ? "en" : "") fällig, dann zählt der Tag").foregroundStyle(K.muted)
         }
     }
 }
@@ -925,10 +936,10 @@ struct PlacementResults: View {
         let c = { (k: String) in r.filter { $0 == k }.count }
         let saved = E.C.course.indices.reduce(0) { $0 + (r[safe: $1] == "known" ? E.C.course[$1].min : 0) }
         VStack(alignment: .leading, spacing: 6) {
-            Tag2(text: "einstufung abgeschlossen", color: E.color(of: S))
+            Tag2(text: "Einstufung abgeschlossen", color: E.color(of: S))
             H2("Dein Einstieg in O-Klassen", size: 24)
         }
-        KPIRow(items: [KPI(value: "\(c("known"))/8", label: "lektionen bekannt", ok: true), KPI(value: "\(saved) min", label: "lektionszeit gespart")])
+        KPIRow(items: [KPI(value: "\(c("known"))/8", label: "Lektionen bekannt", ok: true), KPI(value: "\(saved) min", label: "Lektionszeit gespart")])
         VStack(spacing: 0) {
             Hairline()
             ForEach(E.C.course.indices, id: \.self) { i in
@@ -937,9 +948,9 @@ struct PlacementResults: View {
                     Text(E.C.course[i].t ?? "").font(.ui(.body))
                     Spacer()
                     switch r[safe: i] {
-                    case "known": Text(("bekannt").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.ok)
-                    case "partial": Text(("kürzer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.warn)
-                    default: Text(("neu").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                    case "known": Text("Bekannt").font(.ui(.footnote)).foregroundStyle(K.ok)
+                    case "partial": Text("Kürzer").font(.ui(.footnote)).foregroundStyle(K.warn)
+                    default: Text("Neu").font(.ui(.footnote)).foregroundStyle(K.muted)
                     }
                 }
                 .padding(.vertical, 10)

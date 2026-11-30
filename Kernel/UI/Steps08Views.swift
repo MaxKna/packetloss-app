@@ -19,8 +19,8 @@ struct BucketsStepView: View {
 
     var body: some View {
         let B = S.bucketS
-        StepHeader(tag: "entdecken · kategorien", step: step, color: color)
-        Text((B.solved ? "alles richtig einsortiert" : B.sel != nil ? "tippe den passenden eimer an" : "tippe ein element an, dann einen eimer").sentenceCased)
+        StepHeader(tag: "Entdecken · Kategorien", step: step, color: color)
+        Text((B.solved ? "Alles richtig einsortiert" : B.sel != nil ? "Tippe den passenden Eimer an" : "Tippe ein Element an, dann einen Eimer").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         // Zwei Eimer nebeneinander, drei oder vier auf schmalen Bildschirmen untereinander
         if buckets.count <= 2 || hsize == .regular {
@@ -34,7 +34,7 @@ struct BucketsStepView: View {
         }
         if !B.pool.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text(("vorrat").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
                 // Zwei Spalten: lange Texte brechen um, statt über den Rand zu laufen
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 8) {
                     ForEach(B.pool, id: \.self) { id in
@@ -82,11 +82,11 @@ struct BucketsStepView: View {
             .buttonStyle(.plain)
             .disabled(!target)
             .accessibilityLabel("Eimer \(b.label)")
-            .accessibilityValue(inside.isEmpty ? "leer" : "\(inside.count) Elemente")
+            .accessibilityValue(inside.isEmpty ? "Leer" : "\(inside.count) Elemente")
             .accessibilityHint(target ? "Legt das ausgewählte Element hinein" : "Erst ein Element im Vorrat auswählen")
             Hairline()
             if inside.isEmpty {
-                Text((target ? "hier ablegen" : "leer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                Text((target ? "Hier ablegen" : "Leer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             } else {
                 VStack(spacing: 6) {
@@ -211,7 +211,7 @@ struct TerminalStepView: View {
     var body: some View {
         let T = S.termS
         let done = T.done(step)
-        StepHeader(tag: "entdecken · terminal", step: step, color: color)
+        StepHeader(tag: "Entdecken · Terminal", step: step, color: color)
         if let intro = step.intro {
             Text(Inline.render(intro)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
         }
@@ -240,7 +240,7 @@ struct TerminalStepView: View {
         if let t = turns[safe: T.turn] {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(("aufgabe").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+                    Text("Aufgabe").font(.ui(.footnote)).foregroundStyle(color)
                     Spacer()
                     if turns.count > 1 {
                         Text("\(T.turn + 1)/\(turns.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
@@ -248,7 +248,7 @@ struct TerminalStepView: View {
                     }
                 }
                 Text(Inline.render(t.task)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(("tippe einen befehl an, um ihn auszuführen").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                Text("Tippe einen Befehl an, um ihn auszuführen").font(.ui(.footnote)).foregroundStyle(K.muted)
                 VStack(spacing: 8) {
                     ForEach(T.order[safe: T.turn] ?? [], id: \.self) { cmd in option(cmd) }
                 }
@@ -336,11 +336,11 @@ struct PacketStepView: View {
     var body: some View {
         let P = S.packetS
         let done = P.done(step)
-        StepHeader(tag: "entdecken · paket zerlegen", step: step, color: color)
+        StepHeader(tag: "Entdecken · Paket zerlegen", step: step, color: color)
         if let a = asks[safe: P.ask] {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+                    Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
                     Spacer()
                     if asks.count > 1 {
                         Text("\(P.ask + 1)/\(asks.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
@@ -348,13 +348,13 @@ struct PacketStepView: View {
                     }
                 }
                 Text(Inline.render(a.q)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(("tippe das passende feld an").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                Text("Tippe das passende Feld an").font(.ui(.footnote)).foregroundStyle(K.muted)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(K.sunk, in: RoundedRectangle(cornerRadius: 10))
         } else {
-            Text(("alle fragen beantwortet · tippe ein feld an, um mehr zu sehen").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text("Alle Fragen beantwortet · tippe ein Feld an, um mehr zu sehen").font(.ui(.footnote)).foregroundStyle(K.muted)
         }
         if let layout { grid(layout) }
         if let m = P.missText(step), !done {
@@ -500,7 +500,7 @@ struct SimStepView: View {
 
     var body: some View {
         let M = S.simS
-        StepHeader(tag: "entdecken · simulation", step: step, color: color)
+        StepHeader(tag: "Entdecken · Simulation", step: step, color: color)
         VStack(alignment: .leading, spacing: 14) {
             control
             Hairline()
@@ -608,7 +608,7 @@ struct SimStepView: View {
     @ViewBuilder func askPanel(_ a: LessonStep.SimAsk) -> some View {
         let M = S.simS
         VStack(alignment: .leading, spacing: 10) {
-            Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+            Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
             Text(Inline.render(a.q)).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
             if let opts = a.options {
                 Flow(spacing: 8) {

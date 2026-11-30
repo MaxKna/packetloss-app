@@ -129,8 +129,8 @@ struct FillStepView: View {
 
     var body: some View {
         let F = S.fillS
-        StepHeader(tag: "entdecken · code-lücke", step: step, color: color)
-        Text((F.solved ? "alle lücken stimmen" : "tippe eine kachel für die markierte lücke").sentenceCased)
+        StepHeader(tag: "Entdecken · Code-Lücke", step: step, color: color)
+        Text((F.solved ? "Alle Lücken stimmen" : "Tippe eine Kachel für die markierte Lücke").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         CodeFrame(lang: step.lang) { w in
             VStack(alignment: .leading, spacing: 4) {
@@ -207,7 +207,7 @@ struct FillStepView: View {
         .buttonStyle(.plain)
         .disabled(F.solved || right)
         .accessibilityLabel("Lücke \(k)")
-        .accessibilityValue([value ?? "leer", right ? "richtig" : wrong ? "falsch" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue([value ?? "Leer", right ? "richtig" : wrong ? "falsch" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -223,8 +223,8 @@ struct BuglineStepView: View {
     var body: some View {
         let B = S.bugS
         let lines = Steps07.lines(step.code)
-        StepHeader(tag: "entdecken · fehler finden", step: step, color: color)
-        Text((B.solved ? "fehler gefunden" : "tippe die fehlerhafte zeile an").sentenceCased)
+        StepHeader(tag: "Entdecken · Fehler finden", step: step, color: color)
+        Text((B.solved ? "Fehler gefunden" : "Tippe die fehlerhafte Zeile an").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         CodeFrame(lang: step.lang) { w in
             VStack(alignment: .leading, spacing: 0) {
@@ -302,11 +302,11 @@ struct StepperStepView: View {
         let T = S.stepS
         let f = frames[safe: T.frame]
         let lines = Steps07.lines(step.code)
-        StepHeader(tag: "entdecken · schritt für schritt", step: step, color: color)
+        StepHeader(tag: "Entdecken · Schritt für Schritt", step: step, color: color)
         HStack {
-            Text(T.frameClear(step) ? "geh weiter mit „nächster schritt“" : "welcher wert kommt heraus?").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text(T.frameClear(step) ? "Geh weiter mit „Nächster Schritt“." : "Welcher Wert kommt heraus?").font(.ui(.footnote)).foregroundStyle(K.muted)
             Spacer()
-            Text(("schritt \(T.frame + 1)/\(frames.count)").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
+            Text("Schritt \(T.frame + 1)/\(frames.count)").font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
         if !lines.isEmpty {
             CodeFrame(lang: step.lang) { w in
@@ -348,8 +348,8 @@ struct StepperStepView: View {
         let T = S.stepS
         return VStack(spacing: 0) {
             HStack {
-                Text("variable").frame(maxWidth: .infinity, alignment: .leading)
-                Text("wert").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Variable").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Wert").frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.code(.footnote)).foregroundStyle(K.muted)
             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -381,9 +381,9 @@ struct StepperStepView: View {
     /// Aufrufstapel, oberstes oben
     func stack(_ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(("stapel").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text("Stapel").font(.ui(.footnote)).foregroundStyle(K.muted)
             if items.isEmpty {
-                Text(("leer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                Text("Leer").font(.ui(.footnote)).foregroundStyle(K.muted)
             }
             ForEach(Array(items.enumerated().reversed()), id: \.offset) { k, it in
                 Text(it).font(.code(.footnote, k == items.count - 1 ? .semibold : .regular)).foregroundStyle(K.ink)
@@ -405,7 +405,7 @@ struct StepperStepView: View {
         let T = S.stepS
         let done = T.answered.contains(T.frame)
         VStack(alignment: .leading, spacing: 10) {
-            Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+            Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
             Text("Welchen Wert hat \(a.variable) jetzt?").font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
             Flow(spacing: 8) {
                 ForEach(a.options, id: \.self) { o in
@@ -580,8 +580,8 @@ struct GitgraphStepView: View {
     var body: some View {
         let G = S.gitS
         let options = step.graphOptions ?? []
-        StepHeader(tag: "entdecken · git-graph", step: step, color: color)
-        Text(options.isEmpty ? (G.executed ? "nachher" : "vorher") : "vorher").font(.code(.footnote)).foregroundStyle(K.muted)
+        StepHeader(tag: "Entdecken · Git-Graph", step: step, color: color)
+        Text(options.isEmpty ? (G.executed ? "Nachher" : "Vorher") : "Vorher").font(.ui(.footnote, .medium)).foregroundStyle(K.muted)
         Group {
             if let after = step.after, options.isEmpty, G.executed {
                 GitGraphView(graph: after, color: color).id("after")
@@ -595,7 +595,7 @@ struct GitgraphStepView: View {
         .transition(.opacity)
         CommandBlock(commands: step.commands ?? [])
         if !options.isEmpty {
-            Text((G.solved ? "richtig vorhergesagt" : "welcher graph entsteht? wähle eine karte").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text((G.solved ? "Richtig vorhergesagt" : "Welcher Graph entsteht? Wähle eine Karte.").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             VStack(spacing: 10) {
                 ForEach(Array(G.order.enumerated()), id: \.element) { k, id in
                     if let o = options.first(where: { $0.id == id }) { card(k, o) }
@@ -618,7 +618,7 @@ struct GitgraphStepView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(("option \(letter)").sentenceCased).font(.ui(.footnote, .medium)).foregroundStyle(K.muted)
+                    Text("Option \(letter)").font(.ui(.footnote, .medium)).foregroundStyle(K.muted)
                     Spacer()
                     if right { Mark(ok: true) }
                     if wrong { Mark(ok: false) }
@@ -666,8 +666,8 @@ struct SequenceStepView: View {
 
     var body: some View {
         let Q = S.seqS
-        StepHeader(tag: "entdecken · ablaufdiagramm", step: step, color: color)
-        Text((Q.solved ? "richtige reihenfolge" : "tippe die nachrichten in der richtigen reihenfolge an").sentenceCased)
+        StepHeader(tag: "Entdecken · Ablaufdiagramm", step: step, color: color)
+        Text((Q.solved ? "Richtige Reihenfolge" : "Tippe die Nachrichten in der richtigen Reihenfolge an").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -693,7 +693,7 @@ struct SequenceStepView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
         if let miss = Q.missText, !Q.solved { MissPanel(text: miss + " Die übrigen liegen wieder im Vorrat.") }
         if !Q.pool.isEmpty {
-            Text(("vorrat").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
             Flow(spacing: 8) {
                 ForEach(Q.pool, id: \.self) { id in
                     if let m = message(id) { tile(m) }
@@ -737,7 +737,7 @@ struct SequenceStepView: View {
                 lifelines
                 HStack(spacing: 8) {
                     Text("\(i + 1)").font(.code(.footnote, .medium)).foregroundStyle(wrongFrom ? K.bad : K.muted).monospacedDigit()
-                    Text(("freier platz").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                    Text("Freier Platz").font(.ui(.footnote)).foregroundStyle(K.muted)
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
@@ -826,7 +826,7 @@ struct EstimateStepView: View {
 
     var body: some View {
         let E = S.estS
-        StepHeader(tag: "entdecken · schätzen", step: step, color: color)
+        StepHeader(tag: "Entdecken · Schätzen", step: step, color: color)
         if let p = step.prompt {
             Text(p).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
         }
@@ -860,7 +860,7 @@ struct EstimateStepView: View {
             HStack {
                 Text(text(EstimateState.lower(step)))
                 Spacer()
-                if EstimateState.isLog(step) { Text("logarithmisch") }
+                if EstimateState.isLog(step) { Text("Logarithmisch") }
                 Spacer()
                 Text(text(EstimateState.upper(step)))
             }

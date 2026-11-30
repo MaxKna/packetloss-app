@@ -13,12 +13,12 @@ struct TopologyView: View {
 
     var body: some View {
         let withInfo = nodes.filter { $0.info != nil }
-        Tag2(text: "entdecken · netzplan", color: color)
+        Tag2(text: "Entdecken · Netzplan", color: color)
         if let t = step.title { H2(t) }
         if let l = step.lead { Text(l).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
 
         HStack {
-            Text((asking ? "frage" : "tippe die geräte an").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+            Text((asking ? "Frage" : "Tippe die Geräte an").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             Spacer()
             Text("\(S.tapped.intersection(withInfo.map(\.id)).count)/\(min(step.minTaps ?? withInfo.count, withInfo.count)) erkundet")
                 .font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
@@ -91,7 +91,7 @@ struct TopologyView: View {
             .background(ok ? K.okSoft : K.badSoft, in: RoundedRectangle(cornerRadius: 10))
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
+                Text("Frage").font(.ui(.footnote)).foregroundStyle(color)
                 Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
                 Text("Tippe das Gerät im Plan an.").font(.ui(.callout)).foregroundStyle(K.muted)
             }
