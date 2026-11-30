@@ -13,6 +13,7 @@ struct BucketsStepView: View {
     let step: LessonStep
     let color: Color
     @Environment(\.horizontalSizeClass) private var hsize
+    @Environment(DragDrop.self) private var dnd
 
     private var buckets: [LessonStep.Bucket] { step.buckets ?? [] }
     private func item(_ id: String) -> LessonStep.BucketItem? { step.bucketItems?.first { $0.id == id } }
@@ -20,7 +21,7 @@ struct BucketsStepView: View {
     var body: some View {
         let B = S.bucketS
         StepHeader(tag: "Entdecken · Kategorien", step: step, color: color)
-        Text((B.solved ? "Alles richtig einsortiert" : B.sel != nil ? "Tippe den passenden Eimer an" : "Tippe ein Element an, dann einen Eimer").sentenceCased)
+        Text((B.solved ? "Alles richtig einsortiert" : B.sel != nil ? "Tippe den passenden Eimer an" : "Tippe ein Element an, dann einen Eimer, oder zieh es hinein").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         // Zwei Eimer nebeneinander, drei oder vier auf schmalen Bildschirmen untereinander
         if buckets.count <= 2 || hsize == .regular {
@@ -32,15 +33,25 @@ struct BucketsStepView: View {
                 ForEach(buckets, id: \.id) { b in bucketBox(b) }
             }
         }
-        if !B.pool.isEmpty {
+        // Beim Ziehen bleibt der Vorrat als Ziel sichtbar, auch wenn er leer ist
+        if !B.pool.isEmpty || dnd.dragging {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
+                if B.pool.isEmpty {
+                    Text("Hier ablegen, um ein Element zurückzulegen").font(.ui(.footnote)).foregroundStyle(K.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
                 // Zwei Spalten: lange Texte brechen um, statt über den Rand zu laufen
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 8) {
                     ForEach(B.pool, id: \.self) { id in
                         if let it = item(id) { tile(it) }
                     }
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .dropTarget("pool", corner: 10, color: color) { src in
+                let id = String(src.dropFirst(5))
+                return src.hasPrefix("item:") && !S.bucketS.solved && S.bucketS.placed[id] != nil && !S.bucketS.locked.contains(id)
             }
         }
         if !B.wrong.isEmpty && !B.solved {
@@ -69,6 +80,7 @@ struct BucketsStepView: View {
         let target = B.sel != nil && !B.solved
         return VStack(alignment: .leading, spacing: 8) {
             Button {
+                guard dnd.tapAllowed else { return }
                 Haptic.tap()
                 withAnimation(.easeOut(duration: 0.15)) { S.bucketS.tapBucket(b.id) }
             } label: {
@@ -104,9 +116,13 @@ struct BucketsStepView: View {
         .contentShape(RoundedRectangle(cornerRadius: 12))
         // Die ganze Fläche nimmt das ausgewählte Element an; Kacheln darin bleiben eigene Knöpfe
         .onTapGesture {
-            guard target else { return }
+            guard target, dnd.tapAllowed else { return }
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.15)) { S.bucketS.tapBucket(b.id) }
+        }
+        .dropTarget("bucket:\(b.id)", corner: 12, color: color) { src in
+            let id = String(src.dropFirst(5))
+            return src.hasPrefix("item:") && !S.bucketS.solved && S.bucketS.placed[id] != b.id && !S.bucketS.locked.contains(id)
         }
         .accessibilityElement(children: .contain)
     }
@@ -118,6 +134,7 @@ struct BucketsStepView: View {
         let wrong = B.wrong.contains(it.id)
         let inBucket = B.placed[it.id] != nil
         return Button {
+            guard dnd.tapAllowed else { return }
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.15)) { S.bucketS.tapItem(it.id) }
         } label: {
@@ -144,6 +161,10 @@ struct BucketsStepView: View {
                              selected ? "ausgewählt" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint(right ? "" : inBucket ? "Legt es zurück in den Vorrat" : "Auswählen, danach einen Eimer antippen")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .dragSource("item:\(it.id)", label: it.text, enabled: !B.solved && !right) { target in
+            if target == "pool" { S.bucketS.dropToPool(it.id) }
+            else if target.hasPrefix("bucket:") { S.bucketS.dropItem(it.id, on: String(target.dropFirst(7))) }
+        }
     }
 }
 

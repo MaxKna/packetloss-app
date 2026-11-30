@@ -164,8 +164,9 @@ struct DebugMenu: View {
         }
         .accessibilityLabel("Debug")
         .confirmationDialog("Alle Daten zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Zurücksetzen", role: .destructive) { E.reset() }
-        } message: { Text("Fortschritt und Wiederholungen gehen verloren. Beispieldaten werden neu angelegt.") }
+            Button("Mit Beispieldaten", role: .destructive) { E.reset(sample: true) }
+            Button("Leer zurücksetzen", role: .destructive) { E.reset() }
+        } message: { Text("Fortschritt und Wiederholungen gehen verloren. Mit Beispieldaten startest du mit etwas Fortschritt zum Vorführen.") }
     }
 }
 

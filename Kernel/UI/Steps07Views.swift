@@ -124,13 +124,14 @@ struct FillStepView: View {
     @Bindable var S: SessionModel
     let step: LessonStep
     let color: Color
+    @Environment(DragDrop.self) private var dnd
 
     private var lines: [[FillPart]] { FillState.parse(step.code ?? "") }
 
     var body: some View {
         let F = S.fillS
         StepHeader(tag: "Entdecken · Code-Lücke", step: step, color: color)
-        Text((F.solved ? "Alle Lücken stimmen" : "Tippe eine Kachel für die markierte Lücke").sentenceCased)
+        Text((F.solved ? "Alle Lücken stimmen" : "Tippe eine Kachel für die markierte Lücke oder zieh sie auf eine Lücke").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         CodeFrame(lang: step.lang) { w in
             VStack(alignment: .leading, spacing: 4) {
@@ -157,6 +158,7 @@ struct FillStepView: View {
         Flow(spacing: 8) {
             ForEach(step.tiles ?? [], id: \.self) { t in
                 Button {
+                    guard dnd.tapAllowed else { return }
                     Haptic.tap()
                     withAnimation(.easeOut(duration: 0.12)) { S.fillS.tapTile(t) }
                 } label: {
@@ -170,6 +172,10 @@ struct FillStepView: View {
                 .disabled(F.solved)
                 .accessibilityLabel("Kachel \(t)")
                 .accessibilityHint("Setzt sie in die ausgewählte Lücke")
+                // Kacheln bleiben mehrfach nutzbar: Ziehen setzt eine Kopie in die Lücke
+                .dragSource("tile:\(t)", label: t, mono: true, enabled: !F.solved) { target in
+                    S.fillS.dropTile(t, on: String(target.dropFirst(6)))
+                }
             }
         }
         if let note = step.note { Note(text: note) }
@@ -184,6 +190,7 @@ struct FillStepView: View {
         let wrong = mark == false && value == nil
         let k = (F.order.firstIndex(of: id) ?? 0) + 1
         return Button {
+            guard dnd.tapAllowed else { return }
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.12)) { S.fillS.tapBlank(id) }
         } label: {
@@ -206,6 +213,9 @@ struct FillStepView: View {
         }
         .buttonStyle(.plain)
         .disabled(F.solved || right)
+        .dropTarget("blank:\(id)", corner: 5, color: color) { src in
+            src.hasPrefix("tile:") && !S.fillS.solved && S.fillS.marks[id] != true
+        }
         .accessibilityLabel("Lücke \(k)")
         .accessibilityValue([value ?? "Leer", right ? "richtig" : wrong ? "falsch" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -654,6 +664,7 @@ struct SequenceStepView: View {
     @Bindable var S: SessionModel
     let step: LessonStep
     let color: Color
+    @Environment(DragDrop.self) private var dnd
 
     private var actors: [LessonStep.Actor] { step.actors ?? [] }
     private var messages: [LessonStep.Message] { step.messages ?? [] }
@@ -667,7 +678,7 @@ struct SequenceStepView: View {
     var body: some View {
         let Q = S.seqS
         StepHeader(tag: "Entdecken · Ablaufdiagramm", step: step, color: color)
-        Text((Q.solved ? "Richtige Reihenfolge" : "Tippe die Nachrichten in der richtigen Reihenfolge an").sentenceCased)
+        Text((Q.solved ? "Richtige Reihenfolge" : "Tippe die Nachrichten der Reihe nach an oder zieh sie auf einen Platz").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -685,6 +696,7 @@ struct SequenceStepView: View {
             .accessibilityLabel("Beteiligte: \(actors.map(\.label).joined(separator: ", "))")
             ForEach(Array(Q.slots.enumerated()), id: \.offset) { i, id in
                 slot(i, id)
+                    .dropTarget("slot:\(i)", corner: 8, color: color) { src in slotAccepts(i, src) }
             }
             lifelines.frame(height: 14)
         }
@@ -692,15 +704,43 @@ struct SequenceStepView: View {
         .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
         if let miss = Q.missText, !Q.solved { MissPanel(text: miss + " Die übrigen liegen wieder im Vorrat.") }
-        if !Q.pool.isEmpty {
-            Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
-            Flow(spacing: 8) {
-                ForEach(Q.pool, id: \.self) { id in
-                    if let m = message(id) { tile(m) }
+        // Beim Ziehen bleibt der Vorrat als Ziel sichtbar, auch wenn er leer ist
+        if !Q.pool.isEmpty || dnd.dragging {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Vorrat").font(.ui(.footnote)).foregroundStyle(K.muted)
+                if Q.pool.isEmpty {
+                    Text("Hier ablegen, um eine Nachricht zurückzulegen").font(.ui(.footnote)).foregroundStyle(K.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
+                Flow(spacing: 8) {
+                    ForEach(Q.pool, id: \.self) { id in
+                        if let m = message(id) { tile(m) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .dropTarget("pool", corner: 10, color: color) { src in
+                guard let id = Self.messageId(src) else { return false }
+                return !S.seqS.solved && S.seqS.slots.contains(id) && !S.seqS.fixed.contains(id)
             }
         }
         if let note = step.note { Note(text: note) }
+    }
+
+    static func messageId(_ src: String) -> String? { src.hasPrefix("msg:") ? String(src.dropFirst(4)) : nil }
+
+    /// Platz `i` nimmt eine gezogene Nachricht an: nicht fix, nicht gelöst, nicht die Nachricht selbst
+    func slotAccepts(_ i: Int, _ src: String) -> Bool {
+        let Q = S.seqS
+        guard let id = Self.messageId(src), !Q.solved, let s = Q.slots[safe: i] else { return false }
+        if let s, Q.fixed.contains(s) || s == id { return false }
+        return true
+    }
+
+    /// Ablage einer Nachricht: auf einen Platz oder zurück in den Vorrat
+    func dropMessage(_ id: String, on target: String) {
+        if target == "pool" { S.seqS.dropToPool(id) }
+        else if let k = Int(target.dropFirst(5)) { S.seqS.drop(id, onSlot: k) }
     }
 
     /// Senkrechte Lebenslinien
@@ -721,6 +761,7 @@ struct SequenceStepView: View {
         let wrongFrom = Q.correctPrefix.map { i >= $0 } ?? false
         if let m = message(id) {
             Button {
+                guard dnd.tapAllowed else { return }
                 Haptic.tap()
                 withAnimation(.easeOut(duration: 0.15)) { S.seqS.remove(at: i) }
             } label: {
@@ -728,6 +769,7 @@ struct SequenceStepView: View {
             }
             .buttonStyle(.plain)
             .disabled(Q.solved || isFixed)
+            .dragSource("msg:\(m.id)", label: m.text, enabled: !Q.solved && !isFixed) { target in dropMessage(m.id, on: target) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Nachricht \(i + 1): \(m.text), \(label(m.from)) an \(label(m.to))")
             .accessibilityValue(isFixed ? "fest" : Q.solved ? "richtig" : "")
@@ -790,6 +832,7 @@ struct SequenceStepView: View {
 
     func tile(_ m: LessonStep.Message) -> some View {
         Button {
+            guard dnd.tapAllowed else { return }
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.15)) { S.seqS.place(m.id) }
         } label: {
@@ -807,6 +850,7 @@ struct SequenceStepView: View {
         .accessibilityLabel("\(m.text), \(label(m.from)) an \(label(m.to))")
         .accessibilityHint("Legt die Nachricht auf den nächsten freien Platz")
         .accessibilityAddTraits(.isButton)
+        .dragSource("msg:\(m.id)", label: m.text, enabled: !S.seqS.solved) { target in dropMessage(m.id, on: target) }
     }
 }
 

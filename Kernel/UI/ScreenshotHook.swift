@@ -3,18 +3,20 @@ import Foundation
 #if DEBUG
 /// Nur in Debug-Builds: Startargumente für Simulator-Screenshots (.github/workflows/screenshots.yml).
 ///
-///     -plScreen today|courses|path|section|memory|settings|lesson|showcase
+///     -plScreen today|courses|path|section|memory|settings|lesson|showcase|fresh
 ///     -plSection <id>   Abschnitt für section/lesson (Standard: erster Abschnitt des ersten Pfads)
 ///     -plLesson <n>     Lektion (Standard 0)
 ///     -plStep <n>       Schritt der Lektion (Standard 0)
 ///     -plAnswer <n>     wählt Option n der Frage und prüft sie
 ///
 /// Setzt den Lernstand zurück und legt Beispiel-Fortschritt an, damit jede Seite Daten zeigt.
+/// `fresh` zeigt „Heute“ wie nach einer neuen Installation: ohne jeden Fortschritt.
 @MainActor
 enum ScreenshotHook {
     static func apply(_ E: Engine) {
         let d = UserDefaults.standard
         guard let screen = d.string(forKey: "plScreen") else { return }
+        if screen == "fresh" { E.reset(); E.tab = .today; return }
         seed(E)
         let P = E.paths.first
         let sid = d.string(forKey: "plSection") ?? P?.sections.first ?? "bigo"
@@ -70,7 +72,7 @@ enum ScreenshotHook {
         st.dayOffset = 0
         st.streakHistory = [-20, -19, -18, -16, -15, -14, -12, -11, -9, -8, -7, -5, -4, -3, -2, -1]
         st.streak = 5; st.lastStreakDay = -1
-        st.xpDayDay = 0; st.xpDayValue = 20
+        st.xpDayDay = 0; st.xpDayValue = 20; st.xp = 1240
         E.save()
         E.reload()
     }

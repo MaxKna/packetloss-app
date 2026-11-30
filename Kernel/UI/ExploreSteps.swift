@@ -35,12 +35,13 @@ struct SortStepView: View {
     @Bindable var S: SessionModel
     let step: LessonStep
     let color: Color
+    @Environment(DragDrop.self) private var dnd
 
     private var items: [LessonStep.SortItem] { step.sortItems ?? [] }
 
     var body: some View {
         StepHeader(tag: "Entdecken · Reihenfolge", step: step, color: color)
-        Text((S.sortSolved ? "Richtige Reihenfolge" : "Tippe einen Schritt an und verschieb ihn mit den Pfeilen").sentenceCased)
+        Text((S.sortSolved ? "Richtige Reihenfolge" : "Tippe einen Schritt an und verschieb ihn mit den Pfeilen oder halte und zieh ihn").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 8) {
             ForEach(Array(S.sortOrder.enumerated()), id: \.element) { pos, item in
@@ -61,6 +62,7 @@ struct SortStepView: View {
         let last = S.sortOrder.count - 1
         return HStack(spacing: 10) {
             Button {
+                guard dnd.tapAllowed else { return }
                 Haptic.tap()
                 withAnimation(.easeOut(duration: 0.15)) { S.sortTap(item) }
             } label: {
@@ -92,6 +94,12 @@ struct SortStepView: View {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(right ? K.ok : wrong ? K.bad : selected ? K.ink : K.line2, lineWidth: right || wrong || selected ? 2 : 1)
         )
+        // Ziehen: auf einen anderen Eintrag ablegen, dieser Eintrag kommt an dessen Position
+        .dropTarget("sort:\(item)", color: color) { src in !S.sortSolved && src != "sort:\(item)" && src.hasPrefix("sort:") }
+        .dragSource("sort:\(item)", label: items[safe: item]?.text ?? "", enabled: !S.sortSolved) { target in
+            guard let t = Int(target.dropFirst(5)), let to = S.sortOrder.firstIndex(of: t) else { return }
+            S.sortDrop(item, at: to)
+        }
     }
 
     func arrow(_ icon: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -118,6 +126,7 @@ struct MatchStepView: View {
     @Bindable var S: SessionModel
     let step: LessonStep
     let color: Color
+    @Environment(DragDrop.self) private var dnd
 
     private var pairs: [LessonStep.Pair] { step.pairs ?? [] }
 
@@ -127,7 +136,7 @@ struct MatchStepView: View {
 
     var body: some View {
         StepHeader(tag: "Entdecken · Zuordnen", step: step, color: color)
-        Text((S.matchSolved ? "Alle Paare stimmen" : S.matchSel != nil ? "Jetzt rechts das Passende antippen" : "Tippe links an, dann rechts").sentenceCased)
+        Text((S.matchSolved ? "Alle Paare stimmen" : S.matchSel != nil ? "Jetzt rechts das Passende antippen" : "Tippe links an, dann rechts, oder zieh rechts nach links").sentenceCased)
             .font(.ui(.footnote)).foregroundStyle(K.muted)
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 8) {
@@ -135,6 +144,7 @@ struct MatchStepView: View {
                     cell(pairs[l].left, number: number(left: l), selected: S.matchSel == l, wrong: S.matchWrong.contains(l)) {
                         S.matchTapLeft(l)
                     }
+                    .dropTarget("left:\(l)", color: color) { src in !S.matchSolved && src.hasPrefix("right:") }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -142,6 +152,10 @@ struct MatchStepView: View {
                 ForEach(S.matchRight, id: \.self) { r in
                     cell(pairs[safe: r]?.right ?? "", number: number(right: r), selected: false, wrong: false) {
                         S.matchTapRight(r)
+                    }
+                    .dragSource("right:\(r)", label: pairs[safe: r]?.right ?? "", enabled: !S.matchSolved) { target in
+                        guard let l = Int(target.dropFirst(5)) else { return }
+                        S.matchDrop(r, on: l)
                     }
                 }
             }
@@ -158,6 +172,7 @@ struct MatchStepView: View {
         let paired = number != nil
         let done = S.matchSolved
         return Button {
+            guard dnd.tapAllowed else { return }
             Haptic.tap()
             withAnimation(.easeOut(duration: 0.15)) { action() }
         } label: {

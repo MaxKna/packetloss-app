@@ -5,7 +5,16 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+## [0.8.1] – 2026-11-30
+
+### Hinzugefügt
+- Ziehen und Ablegen in den Schritten Reihenfolge, Zuordnen, Code-Lücke, Ablaufdiagramm und Kategorien, zusätzlich zum Tippen: kurz halten (etwa 0,2 s), dann ziehen. Schnelles Wischen scrollt weiter, kurzes Tippen bleibt Tippen. Die Kachel folgt dem Finger, mögliche Ziele sind gestrichelt markiert, das Ziel unter dem Finger deutlich. Loslassen ohne Ziel legt sie zurück. Haptik beim Aufnehmen und Ablegen; bei „Bewegung reduzieren“ ohne Flug-Animation. Gesperrte Elemente (richtig geprüft, fest, gelöst) lassen sich nicht ziehen.
+- Ablaufdiagramm: Auf einen belegten Platz gezogen tauschen zwei Nachrichten den Platz, eine Nachricht aus dem Vorrat verdrängt die dortige zurück in den Vorrat. Auf einen freien Platz gezogen kommt sie wie beim Tippen hinter die gelegten. Beim Ziehen bleibt der Vorrat als Ziel sichtbar, auch wenn er leer ist (auch bei Kategorien).
+- Lektionen: Wischen vom linken Rand nach rechts fragt „Lektion verlassen?“ (Verlassen oder Weiterlernen), wie ein Zurück. Mit VoiceOver geht das auch mit der Geste „Zurück“ (Zwei-Finger-Z).
+- Unit-Tests für die Ablage-Logik und den leeren Start.
+
 ### Geändert
+- Eine neue Installation startet bei null: keine XP, kein Streak, keine Abschnitte, keine Beispiel-Erinnerungen. Vorhandene Lernstände bleiben unverändert. Beispieldaten gibt es nur noch im Demo-Modus („Zurücksetzen“ im Debug-Menü → „Mit Beispieldaten“).
 - Lesbarkeit: neue Schriftskala (Seitentitel 30, Überschriften 22, Fließtext 17, Nebentext 15, Metadaten 13 pt), die mit der Textgröße des Systems (Dynamic Type) wächst. Nichts Lesbares ist mehr kleiner als 13 pt; Zeilen im Git-Graphen werden mit größerer Schrift höher.
 - Kontrast: Text nutzt nicht mehr die sehr helle Farbe für Linien, sondern mindestens das gedämpfte Grau (≥ 4,5:1 hell und dunkel).
 - Ruhigere Seiten: Überschriften normal geschrieben statt kleiner Mono-Kleinschrift, weniger Trennlinien, mehr Abstand, Knöpfe und Links mit mindestens 44 pt Tippfläche.

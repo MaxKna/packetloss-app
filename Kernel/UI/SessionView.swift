@@ -4,8 +4,14 @@ import SwiftUI
 struct SessionView: View {
     @Environment(Engine.self) private var E
     @Bindable var S: SessionModel
+    @State private var dnd = DragDrop()
+    @State private var confirmLeave = false
 
     var pathColor: Color { E.color(of: S) }
+
+    /// Rand-Wischen (linker Rand, ≈ 20 pt) ab dieser Strecke nach rechts fragt, ob die Lektion verlassen werden soll
+    static let edgeZone: CGFloat = 20
+    static let edgeDistance: CGFloat = 80
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,11 +33,61 @@ struct SessionView: View {
                         .id("top")
                 }
                 .onChange(of: S.i) { _, _ in proxy.scrollTo("top", anchor: .top) }
+                // Während eine Kachel am Finger hängt, scrollt nichts weg
+                .scrollDisabled(dnd.item != nil)
             }
             foot
         }
         .background(K.bg)
         .sensoryFeedback(.selection, trigger: S.sel)
+        .overlay { DragPreview(color: pathColor) }
+        .overlay(alignment: .leading) { edgeSwipe }
+        .environment(dnd)
+        .accessibilityAction(.escape) { requestLeave() }
+        .alert(leaveText.title, isPresented: $confirmLeave) {
+            Button("Verlassen", role: .destructive) { E.endSession() }
+            Button("Weiterlernen", role: .cancel) {}
+        } message: {
+            Text(leaveText.message)
+        }
+    }
+
+    // MARK: Verlassen per Rand-Wischen
+
+    /// Schmaler Streifen am linken Rand: Wischen nach rechts wie „Zurück“. Kacheln liegen weiter innen
+    /// (Rand 16 pt plus Innenabstand), darum stört er das Ziehen nicht; während gezogen wird, ist er aus.
+    var edgeSwipe: some View {
+        Color.clear
+            .frame(width: Self.edgeZone)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                    .onEnded { v in
+                        if Self.isBackSwipe(v.translation) { requestLeave() }
+                    }
+            )
+            .allowsHitTesting(dnd.item == nil && !confirmLeave)
+            .accessibilityHidden(true)
+    }
+
+    /// Nach rechts, weit genug und eher waagerecht als senkrecht
+    static func isBackSwipe(_ t: CGSize) -> Bool {
+        t.width > edgeDistance && abs(t.height) < t.width
+    }
+
+    /// Wie das X, aber mitten in der Session erst nachfragen; am Ende direkt schließen
+    func requestLeave() {
+        if S.atEnd { E.endSession() } else { Haptic.tap(); confirmLeave = true }
+    }
+
+    var leaveText: (title: String, message: String) {
+        switch S.kind {
+        case .review: ("Wiederholung verlassen?", "Schon beantwortete Fragen bleiben gespeichert, der Rest bleibt fällig.")
+        case .placement: ("Einstufung verlassen?", "Deine Antworten in der Einstufung gehen verloren.")
+        case .showcase: ("Rundgang verlassen?", "Der Lernstand ändert sich dadurch nicht.")
+        case .lesson: ("Lektion verlassen?", "Dein Fortschritt in dieser Lektion geht verloren.")
+        }
     }
 
     // MARK: Kopf
