@@ -172,8 +172,8 @@ final class SessionModel {
         sel = nil; checked = false; ok = nil; lastGraded = nil
         guard let st = current else { return }
         if let q = question(st) {
-            // Einstufungsfrage in fester Reihenfolge, sonst gemischt
-            perm = st.isCheck ? Array(q.options.indices) : Array(q.options.indices).shuffled()
+            // Immer gemischt, auch Einstufungsfragen: sonst verrät die Position die Antwort
+            perm = Array(q.options.indices).shuffled()
         }
         switch st {
         case let .cardSearch(p):

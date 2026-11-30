@@ -5,6 +5,13 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Einstufungsfragen am Anfang einer Lektion mischen ihre Antworten wie jede andere Frage. Vorher stand die richtige Antwort meist oben, und wer immer die erste tippte, konnte ab Fortgeschritten das Entdecken überspringen.
+
+### Hinzugefügt
+- Bild `node` (neutraler Knoten) für Graphen und Aufrufbäume in Netzplänen (`topology`, `trace`); Kantengewichte stehen in `links[].label`. Ältere Apps zeigen dort „?“.
+- `tools/validate-content.js` warnt, wenn die richtige Option deutlich länger ist als die falschen (länger als die längste falsche und mehr als 1,25 × deren Mittel oder 15 Zeichen länger).
+
 ### Behoben
 - In Kursen führt Wischen vom linken Bildschirmrand wieder zurück zur vorigen Seite (Pfad, Lernpfade). Die ausgeblendete Navigationsleiste hatte die Geste abgeschaltet.
 - Der Ring in der Wortmarke ist so groß wie das „o“ der Schrift und sitzt auf der Grundlinie.

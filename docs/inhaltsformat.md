@@ -67,9 +67,9 @@ Ein Atom ist ein Konzept mit mehreren Fragevarianten. Der Lernstand hängt an de
 | `format` | nein | `code` setzt die Optionen in Mono. |
 | `code` | nein | Schlüssel in `manifest.code` für Code pro Sprache. |
 | `explain` | empfohlen | Erklärung nach dem Prüfen. |
-| `image` | nein | Geräte-Piktogramm über der Frage, z. B. `switch`, `patchpanel`, `konnektor` (Liste in `Kernel/UI/Devices.swift`). |
+| `image` | nein | Geräte-Piktogramm über der Frage, z. B. `switch`, `patchpanel`, `konnektor` (Liste in `Kernel/UI/Devices.swift`). `node` ist ein neutraler Knoten für Graphen (ab 0.6.0). |
 
-Vorhersagen, Einstufungsfragen (`check`) und die Kurs-Einstufung (`placement`, zusätzlich mit `lesson`) nutzen dasselbe Fragenformat ohne `id` und `kind`.
+Vorhersagen, Einstufungsfragen (`check`) und die Kurs-Einstufung (`placement`, zusätzlich mit `lesson`) nutzen dasselbe Fragenformat ohne `id` und `kind`. Die App mischt die Optionen jeder Frage. Der Validator warnt, wenn die richtige Option deutlich länger ist als die falschen: Sie soll sich nicht an der Länge erraten lassen.
 
 ## Prüfungen
 

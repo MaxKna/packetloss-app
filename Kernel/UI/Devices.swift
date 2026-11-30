@@ -12,7 +12,7 @@ struct DeviceGlyph: View {
     static let known: Set<String> = [
         "internet", "router", "switch", "patchpanel", "ap", "modem", "firewall", "pc", "laptop", "printer",
         "server", "nas", "phone", "konnektor", "terminal", "rj45", "fiber", "usv", "rack", "cable",
-        "ct", "mrt", "xray", "card", "workstation",
+        "ct", "mrt", "xray", "card", "workstation", "node",
     ]
 
     var body: some View {
@@ -217,6 +217,10 @@ struct DeviceGlyph: View {
                 var p = Path()
                 p.move(to: CGPoint(x: 10, y: 56)); p.addCurve(to: CGPoint(x: 110, y: 24), control1: CGPoint(x: 50, y: 70), control2: CGPoint(x: 70, y: 10))
                 stroke(p, accent)
+            case "node":
+                // Neutraler Knoten für Graphen und Aufrufbäume
+                let c = Path(ellipseIn: CGRect(x: 36, y: 16, width: 48, height: 48))
+                fill(c, accent.opacity(0.12)); stroke(c, accent); dot(60, 40, 5, color)
             default:
                 let t = Text("?").font(.system(size: 34, weight: .medium, design: .monospaced)).foregroundColor(color)
                 ctx.draw(t, at: CGPoint(x: 60, y: 40))
