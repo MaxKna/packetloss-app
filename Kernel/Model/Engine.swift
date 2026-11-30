@@ -437,6 +437,11 @@ final class Engine {
         session = SessionModel(engine: self, kind: kind, topic: kind == .lesson ? (topic ?? "bigo") : topic,
                                pathId: pathId, lesson: lessonIndex)
     }
+    /// Demo-Modus: Rundgang durch die Schritttypen (`type` = ein Typ, sonst alle)
+    func startShowcase(_ type: String? = nil) {
+        budgetHint = nil
+        session = SessionModel(engine: self, kind: .showcase, topic: type, pathId: nil)
+    }
     func endSession() {
         session = nil
         if pendingContentUpdate { applyContentUpdate() }

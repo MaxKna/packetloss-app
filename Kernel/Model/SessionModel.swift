@@ -7,7 +7,53 @@ import Observation
 @MainActor
 @Observable
 final class SessionModel {
-    enum Kind { case lesson, review, placement }
+    enum Kind { case lesson, review, placement, showcase }
+
+    /// Rundgang im Demo-Modus: je Schritttyp ein Beispiel aus den echten Inhalten, ohne Bewertung
+    struct ShowcaseItem: Hashable { let type: String; let label: String; let section: String; let lesson: Int }
+    static let showcaseTypes: [(type: String, label: String)] = [
+        ("check", "Einstufungsfrage"), ("name", "Namenskarten"), ("explore.cardSearch", "Karten suchen"),
+        ("explore.doubling", "Verdoppeln"), ("predict", "Vorhersage"), ("topology", "Netzplan"), ("trace", "Paketweg"),
+        ("sort", "Reihenfolge"), ("match", "Zuordnen"), ("subnet", "Subnetz-Rechner"), ("quiz", "Abfrage"),
+    ]
+
+    /// Erstes Beispiel je Schritttyp, in der Reihenfolge der Lernpfade
+    static func showcaseItems(_ C: Content) -> [(item: ShowcaseItem, step: Step)] {
+        var order: [String] = []
+        for sid in C.paths.flatMap(\.sections) + C.sections.keys.sorted() where !order.contains(sid) { order.append(sid) }
+        var out: [(item: ShowcaseItem, step: Step)] = []
+        for (type, label) in showcaseTypes {
+            search: for sid in order {
+                for (l, lesson) in (C.sections[sid]?.lessons ?? []).enumerated() {
+                    for st in lesson.steps ?? [] where st.type == type {
+                        var step: Step?
+                        switch st.type {
+                        case "check": step = st.question.map { .check($0) }
+                        case "predict": step = st.question.map { .predict($0) }
+                        case "explore.cardSearch": step = .cardSearch(st)
+                        case "explore.doubling": step = .doubling(st)
+                        case "name": step = .name(st)
+                        case "topology" where !(st.nodes ?? []).isEmpty: step = .topology(st)
+                        case "sort" where (st.sortItems ?? []).count >= 2: step = .sort(st)
+                        case "match" where (st.pairs ?? []).count >= 2: step = .match(st)
+                        case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: step = .subnet(st)
+                        case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: step = .trace(st)
+                        case "quiz":
+                            if let id = (st.atoms ?? []).first(where: { !(C.atoms[$0]?.qs.isEmpty ?? true) }) {
+                                step = .q(atom: id, v: 0, review: false, retry: false)
+                            }
+                        default: break
+                        }
+                        if let step {
+                            out.append((ShowcaseItem(type: type, label: label, section: sid, lesson: l), step))
+                            break search
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
 
     enum Step: Hashable {
         case check(Question)             // Einstufungsfrage am Anfang der Lektion
@@ -40,6 +86,8 @@ final class SessionModel {
     unowned let engine: Engine
     var steps: [Step] = []
     var i = 0
+    /// Rundgang: Herkunft je Schritt (parallel zu `steps`)
+    var showcase: [ShowcaseItem] = []
 
     // Bewertung: nur der erste Versuch zählt
     var first: [String: Bool] = [:]
@@ -110,11 +158,16 @@ final class SessionModel {
     init(engine: Engine, kind: Kind, topic: String?, pathId: String?, lesson: Int = 0) {
         self.engine = engine
         self.kind = kind
-        self.section = topic ?? "bigo"
+        let C = engine.C
+        // Rundgang: `topic` ist ein Schritttyp oder fehlt (alle Typen nacheinander)
+        let tour = kind == .showcase ? Self.showcaseItems(C).filter { topic == nil || $0.item.type == topic } : []
+        self.section = kind == .showcase ? (tour.first?.item.section ?? "bigo") : (topic ?? "bigo")
         self.lessonIndex = lesson
         self.goalBefore = engine.xpToday
-        let C = engine.C
         switch kind {
+        case .showcase:
+            steps = tour.map(\.step)
+            showcase = tour.map(\.item)
         case .placement:
             steps = (C.placement[section] ?? []).indices.map { .cp($0) }
         case .lesson:
@@ -238,7 +291,7 @@ final class SessionModel {
         guard let st = current, let q = question(st) else { return }
         let right = sel != nil && sel == q.answerIndex
         checked = true; ok = right; lastGraded = nil
-        if case let .q(atom, v, review, _) = st {
+        if case let .q(atom, v, review, _) = st, kind != .showcase {
             if first[atom] == nil {
                 first[atom] = right; firstOrder.append(atom)
                 let d = engine.grade(atom, ok: right, boost: boost, variant: v, review: review)
@@ -409,6 +462,7 @@ final class SessionModel {
     private func finish() {
         guard !finished else { return }
         finished = true
+        if kind == .showcase { return }   // Rundgang verändert den Lernstand nicht
         if kind == .placement {
             let C = engine.C
             let cp = C.placement[section] ?? []
