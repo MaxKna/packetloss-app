@@ -105,6 +105,65 @@
      "explain": "Innerhalb des Netzes klappt alles. Der Weg nach draußen führt über den Router."
     }
    ]
+  },
+  {
+   "id": "demo-merge",
+   "rev": 1,
+   "status": "draft",
+   "source": "ai",
+   "concept": "Ein Merge-Commit hat zwei Eltern: die Spitzen der beiden zusammengeführten Branches.",
+   "title": "Merge-Commit",
+   "requires": [],
+   "variants": [
+    {
+     "id": "a",
+     "kind": "recall",
+     "type": "choice",
+     "prompt": "Wie viele Eltern hat ein Merge-Commit, der zwei Branches zusammenführt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "zwei",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "einen",
+       "why": "Einen Elter hat ein gewöhnlicher Commit."
+      },
+      {
+       "id": "c",
+       "text": "keinen",
+       "why": "Keinen Elter hat nur der allererste Commit."
+      }
+     ],
+     "explain": "Der Merge-Commit zeigt auf die Spitzen beider Branches."
+    },
+    {
+     "id": "b",
+     "kind": "transfer",
+     "type": "choice",
+     "prompt": "main zeigt auf B, feature auf C. Du mergst feature in main. Welche Eltern hat der neue Commit M?",
+     "options": [
+      {
+       "id": "a",
+       "text": "B und C",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "nur C",
+       "why": "Dann ginge main verloren, M hängt auch an B."
+      },
+      {
+       "id": "c",
+       "text": "A und C",
+       "why": "A ist der gemeinsame Vorfahr, nicht die Spitze von main."
+      }
+     ],
+     "explain": "M hängt an beiden Spitzen: B von main und C von feature."
+    }
+   ]
   }
  ],
  "lessons": [
@@ -640,6 +699,12 @@
       "factor": 1.5
      },
      "explain": "2^20 ≈ 1 Million: nach 20 Halbierungen bleibt ein Eintrag."
+    },
+    {
+     "type": "quiz",
+     "atoms": [
+      "demo-merge"
+     ]
     }
    ]
   }
