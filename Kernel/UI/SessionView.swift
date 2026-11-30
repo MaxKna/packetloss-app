@@ -268,9 +268,7 @@ struct SessionView: View {
             Foot {
                 switch st {
                 case let .stepper(p):
-                    if S.canReveal {
-                        Button("Lösung zeigen") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.reveal() } }.kButton(.outline)
-                    }
+                    // „Lösung zeigen“ steht bei stepper im Fragefeld (StepperStepView)
                     HStack(spacing: 10) {
                         Button("Zurück") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.stepS.back() } }
                             .kButton(.outline)

@@ -173,7 +173,8 @@ struct FillState: Hashable {
 
     /// Lücke antippen: auswählen; eine ausgewählte, gefüllte Lücke wird geleert
     mutating func tapBlank(_ id: String) {
-        guard !solved, order.contains(id) else { return }
+        // Richtig geprüfte Lücken bleiben stehen und sind gesperrt
+        guard !solved, order.contains(id), marks[id] != true else { return }
         if sel == id, values[id] != nil {
             values[id] = nil
             marks[id] = nil
@@ -290,9 +291,10 @@ struct StepperState: Hashable {
         return f.values[v] ?? "–"
     }
 
-    /// Wert hat sich gegenüber dem vorigen Frame geändert
+    /// Wert hat sich gegenüber dem vorigen Frame geändert (ab dem zweiten Frame; der gefragte Wert nie)
     func changed(_ p: LessonStep, _ v: String) -> Bool {
         guard frame > 0, let fs = p.frames, let cur = fs[safe: frame], let prev = fs[safe: frame - 1] else { return false }
+        if cur.ask?.variable == v { return false }
         return cur.values[v] != prev.values[v]
     }
 
@@ -381,8 +383,14 @@ struct GitgraphState: Hashable {
     var revealed = false
     /// Ohne Optionen: „Ausführen“ gedrückt
     var executed = false
+    /// Angezeigte Reihenfolge der Optionen (gemischt)
+    var order: [String] = []
 
     init() {}
+    init(_ p: LessonStep, shuffle: Bool = true) {
+        let ids = (p.graphOptions ?? []).map(\.id)
+        order = shuffle ? Steps07.shuffledAway(ids) : ids
+    }
 
     var canReveal: Bool { !solved && misses >= Steps07.revealAfter }
 
@@ -499,6 +507,8 @@ struct EstimateState: Hashable {
     var value: Double = 0
     /// Nach falschem „Prüfen“: zu hoch oder zu niedrig
     var result: Result?
+    /// Zuletzt falsch geprüfter Wert: Erneutes Prüfen ohne Verschieben zählt nicht als Fehlversuch
+    var checkedValue: Double?
     var misses = 0
     var solved = false
     var revealed = false
@@ -524,10 +534,12 @@ struct EstimateState: Hashable {
         if let d = p.decimals, d < 0 || d > 2 { return false }
         guard let t = p.tolerance else { return false }
         switch (t.abs, t.factor) {
-        case let (d?, nil): return d >= 0
-        case let (nil, f?): return f > 1
+        case let (d?, nil): guard d >= 0 else { return false }
+        case let (nil, f?): guard f > 1 else { return false }
         default: return false
         }
+        // Die eingerastete Antwort muss erreichbar sein und im Fenster liegen
+        return within(snap(a, p), p)
     }
 
     /// Auf `decimals` Nachkommastellen runden
@@ -547,7 +559,8 @@ struct EstimateState: Hashable {
     /// Rasten: `lin` auf Vielfache von `step`, `log` auf 2 gültige Ziffern; nie außerhalb min/max
     static func snap(_ v: Double, _ p: LessonStep) -> Double {
         let lo = lower(p), hi = upper(p)
-        var x = isLog(p) ? sig2(v) : (v / step(p)).rounded() * step(p)
+        // lin: min + k·step; log: 2 gültige Ziffern, danach `decimals`
+        var x = isLog(p) ? sig2(v) : lo + ((v - lo) / step(p)).rounded() * step(p)
         x = round(x, decimals(p))
         return Swift.min(Swift.max(x, lo), hi)
     }
@@ -603,10 +616,11 @@ struct EstimateState: Hashable {
     mutating func check(_ p: LessonStep) {
         guard !solved else { return }
         if Self.within(value, p) {
-            solved = true; result = nil
+            solved = true; result = nil; checkedValue = nil
         } else {
             result = value > (p.estAnswer ?? 0) ? .high : .low
-            misses += 1
+            if checkedValue != value { misses += 1 }
+            checkedValue = value
         }
     }
 

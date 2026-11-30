@@ -205,7 +205,7 @@ struct FillStepView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(F.solved)
+        .disabled(F.solved || right)
         .accessibilityLabel("Lücke \(k)")
         .accessibilityValue([value ?? "leer", right ? "richtig" : wrong ? "falsch" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -356,7 +356,7 @@ struct StepperStepView: View {
             .accessibilityHidden(true)
             ForEach(step.vars ?? [], id: \.self) { v in
                 let shown = T.shown(step, v)
-                let changed = T.changed(step, v) && shown != "?"
+                let changed = T.changed(step, v)
                 Hairline()
                 HStack {
                     Text(v).font(.mono(14)).foregroundStyle(K.ink2).frame(maxWidth: .infinity, alignment: .leading)
@@ -422,6 +422,13 @@ struct StepperStepView: View {
         .background(K.sunk, in: RoundedRectangle(cornerRadius: 10))
         if !done && T.missPick != nil {
             MissPanel(text: "Noch nicht – rechne die Zeile nach.")
+        }
+        if T.canReveal(step) {
+            Button("Lösung zeigen") {
+                Haptic.tap()
+                withAnimation(.easeOut(duration: 0.15)) { S.reveal() }
+            }
+            .kButton(.outline, small: true, full: false)
         }
         if done {
             OkPanel {
@@ -590,8 +597,8 @@ struct GitgraphStepView: View {
         if !options.isEmpty {
             Text(G.solved ? "richtig vorhergesagt" : "welcher graph entsteht? wähle eine karte").font(.mono(12)).foregroundStyle(K.muted)
             VStack(spacing: 10) {
-                ForEach(Array(options.enumerated()), id: \.element.id) { k, o in
-                    card(k, o)
+                ForEach(Array(G.order.enumerated()), id: \.element) { k, id in
+                    if let o = options.first(where: { $0.id == id }) { card(k, o) }
                 }
             }
         }

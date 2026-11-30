@@ -115,6 +115,8 @@ final class Steps07Tests: XCTestCase {
         XCTAssertTrue(Steps07.playable(try step(estimateJSON(scale: "lin", min: 0, max: 100, tolerance: #"{"abs": 3}"#))))
         XCTAssertFalse(Steps07.playable(try step(estimateJSON(tolerance: #"{"abs": 3, "factor": 1.5}"#))))
         XCTAssertFalse(Steps07.playable(try step(estimateJSON(tolerance: #"{"factor": 1}"#))))
+        // eingerastete Antwort (15) liegt nicht im Fenster 20 ± 2
+        XCTAssertFalse(Steps07.playable(try step(estimateJSON(scale: "lin", min: 0, max: 100, tolerance: #"{"abs": 2}"#, extra: #", "step": 15"#))))
     }
 
     /// Kaputte Felder eines neuen Typs lassen das Paket nicht scheitern, der Schritt fällt nur weg
@@ -167,14 +169,19 @@ final class Steps07Tests: XCTestCase {
         XCTAssertEqual(F.misses, 2)
         XCTAssertTrue(F.canReveal, "nach zwei Fehlversuchen „Lösung zeigen“")
 
-        // Gefüllte Lücke antippen: auswählen, nochmal antippen: leeren
+        // Richtig geprüfte Lücke bleibt stehen und ist gesperrt
+        XCTAssertEqual(F.sel, "b")
         F.tapBlank("a")
-        XCTAssertEqual(F.sel, "a")
+        XCTAssertEqual(F.sel, "b")
         XCTAssertEqual(F.values["a"], "<=")
-        F.tapBlank("a")
-        XCTAssertNil(F.values["a"])
 
-        F.tapTile("<=")
+        // Gefüllte Lücke antippen: auswählen, nochmal antippen: leeren
+        F.tapTile("n")
+        F.tapBlank("b")
+        XCTAssertEqual(F.sel, "b")
+        F.tapBlank("b")
+        XCTAssertNil(F.values["b"])
+
         F.tapTile("n - 1")
         F.check(p)
         XCTAssertTrue(F.solved)
@@ -251,6 +258,8 @@ final class Steps07Tests: XCTestCase {
         XCTAssertTrue(T.frameClear(p))
         XCTAssertEqual(T.shown(p, "summe"), "8")
         XCTAssertNil(T.missPick)
+        XCTAssertFalse(T.changed(p, "summe"), "der gefragte Wert wird nicht als geändert hervorgehoben")
+        XCTAssertTrue(T.changed(p, "x"))
 
         T.next(p)
         XCTAssertEqual(T.frame, 3)
@@ -314,6 +323,10 @@ final class Steps07Tests: XCTestCase {
         R.reveal(p)
         XCTAssertEqual(R.pick, "o1")
         XCTAssertTrue(R.solved)
+
+        let shuffled = GitgraphState(p)
+        XCTAssertEqual(Set(shuffled.order), ["o1", "o2"])
+        XCTAssertNotEqual(shuffled.order, ["o1", "o2"], "Optionen gemischt")
 
         var X = GitgraphState()
         X.execute()
@@ -402,6 +415,8 @@ final class Steps07Tests: XCTestCase {
         XCTAssertEqual(EstimateState.startValue(log), 1000, accuracy: 1e-6, "Mitte des logarithmischen Wegs")
         XCTAssertEqual(EstimateState.nudge(100, up: false, log), 99, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.nudge(1200, up: true, log), 1300, accuracy: 1e-9)
+        XCTAssertEqual(EstimateState.nudge(99, up: true, log), 100, accuracy: 1e-9)
+        XCTAssertEqual(EstimateState.nudge(100, up: true, log), 110, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.nudge(1, up: false, log), 1, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.value(atFraction: 0, log), 1, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.value(atFraction: 1, log), 1_000_000, accuracy: 1e-6)
@@ -414,6 +429,11 @@ final class Steps07Tests: XCTestCase {
         XCTAssertEqual(EstimateState.startValue(lin), 50, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.nudge(50, up: true, lin), 55, accuracy: 1e-9)
         XCTAssertEqual(EstimateState.nudge(100, up: true, lin), 100, accuracy: 1e-9)
+
+        // lin rastet auf min + k·step
+        let fromOne = try step(estimateJSON(scale: "lin", min: 1, max: 101, answer: 41, tolerance: #"{"abs": 5}"#, extra: #", "step": 5"#))
+        XCTAssertEqual(EstimateState.snap(12, fromOne), 11, accuracy: 1e-9)
+        XCTAssertEqual(EstimateState.snap(14, fromOne), 16, accuracy: 1e-9)
 
         let dec = try step(estimateJSON(scale: "lin", min: 0, max: 1, answer: 0.5, tolerance: #"{"abs": 0.1}"#, extra: #", "step": 0.05, "decimals": 2"#))
         XCTAssertEqual(EstimateState.snap(0.333, dec), 0.35, accuracy: 1e-9)
@@ -440,6 +460,8 @@ final class Steps07Tests: XCTestCase {
         E.check(p)
         XCTAssertEqual(E.result, .high)
         XCTAssertFalse(E.solved)
+        E.check(p)
+        XCTAssertEqual(E.misses, 1, "erneutes Prüfen ohne Verschieben zählt nicht")
         E.set(5, p)
         XCTAssertNil(E.result, "neuer Wert, alter Hinweis weg")
         E.check(p)

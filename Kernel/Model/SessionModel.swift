@@ -285,7 +285,7 @@ final class SessionModel {
         case let .fill(p): fillS = FillState(p)
         case .bugline: bugS = BuglineState()
         case .stepper: stepS = StepperState()
-        case .gitgraph: gitS = GitgraphState()
+        case let .gitgraph(p): gitS = GitgraphState(p)
         case let .sequence(p): seqS = SequenceState(p)
         case let .estimate(p): estS = EstimateState(p)
         default: break
