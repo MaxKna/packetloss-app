@@ -14,7 +14,9 @@ final class SessionModel {
     static let showcaseTypes: [(type: String, label: String)] = [
         ("check", "Einstufungsfrage"), ("name", "Namenskarten"), ("explore.cardSearch", "Karten suchen"),
         ("explore.doubling", "Verdoppeln"), ("predict", "Vorhersage"), ("topology", "Netzplan"), ("trace", "Paketweg"),
-        ("sort", "Reihenfolge"), ("match", "Zuordnen"), ("subnet", "Subnetz-Rechner"), ("quiz", "Abfrage"),
+        ("sort", "Reihenfolge"), ("match", "Zuordnen"), ("subnet", "Subnetz-Rechner"),
+        ("fill", "Code-Lücke"), ("bugline", "Fehler finden"), ("stepper", "Schritt für Schritt"),
+        ("gitgraph", "Git-Graph"), ("sequence", "Ablaufdiagramm"), ("estimate", "Schätzen"), ("quiz", "Abfrage"),
     ]
 
     /// Erstes Beispiel je Schritttyp, in der Reihenfolge der Lernpfade
@@ -38,6 +40,7 @@ final class SessionModel {
                         case "match" where (st.pairs ?? []).count >= 2: step = .match(st)
                         case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: step = .subnet(st)
                         case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: step = .trace(st)
+                        case let t where Steps07.types.contains(t): step = Self.step07(st)
                         case "quiz":
                             if let id = (st.atoms ?? []).first(where: { !(C.atoms[$0]?.qs.isEmpty ?? true) }) {
                                 step = .q(atom: id, v: 0, review: false, retry: false)
@@ -66,17 +69,38 @@ final class SessionModel {
         case match(LessonStep)           // Paare zuordnen
         case subnet(LessonStep)          // Subnetz-Rechner, optional mit Frage
         case trace(LessonStep)           // einem Paket durch den Netzplan folgen
+        case fill(LessonStep)            // Code-Lücke füllen
+        case bugline(LessonStep)         // Fehlerzeile finden
+        case stepper(LessonStep)         // Code Schritt für Schritt durchgehen
+        case gitgraph(LessonStep)        // Git-Graph vorhersagen oder zeigen
+        case sequence(LessonStep)        // Ablaufdiagramm ordnen
+        case estimate(LessonStep)        // Schätzen mit Regler
         case predict(Question)           // Vorhersage, wird nicht geplant
         case q(atom: String, v: Int, review: Bool, retry: Bool)
         case cp(Int)                     // Kurs-Einstufung, Frage i
 
         var isExploreOrPredict: Bool {
             switch self {
-            case .cardSearch, .doubling, .name, .predict, .topology, .sort, .match, .subnet, .trace: return true
+            case .cardSearch, .doubling, .name, .predict, .topology, .sort, .match, .subnet, .trace,
+                 .fill, .bugline, .stepper, .gitgraph, .sequence, .estimate: return true
             default: return false
             }
         }
         var isCheck: Bool { if case .check = self { return true }; return false }
+    }
+
+    /// Schritt für einen Typ ab 0.7.0; nil, wenn er nicht spielbar ist (wird dann übersprungen)
+    static func step07(_ st: LessonStep) -> Step? {
+        guard Steps07.playable(st) else { return nil }
+        switch st.type {
+        case "fill": return .fill(st)
+        case "bugline": return .bugline(st)
+        case "stepper": return .stepper(st)
+        case "gitgraph": return .gitgraph(st)
+        case "sequence": return .sequence(st)
+        case "estimate": return .estimate(st)
+        default: return nil
+        }
     }
 
     let kind: Kind
@@ -149,6 +173,13 @@ final class SessionModel {
     /// Falsch angetipptes Gerät bei der Frage des aktuellen Hops
     var hopMiss: String?
     var hopSolved = false
+    // Schritte ab 0.7.0 (Logik in Steps07.swift)
+    var fillS = FillState()
+    var bugS = BuglineState()
+    var stepS = StepperState()
+    var gitS = GitgraphState()
+    var seqS = SequenceState()
+    var estS = EstimateState()
 
     // Ergebnis
     var finished = false
@@ -186,6 +217,7 @@ final class SessionModel {
                 case "match" where (st.pairs ?? []).count >= 2: steps.append(.match(st))
                 case "subnet" where Subnet(address: st.address ?? "", prefix: 24) != nil: steps.append(.subnet(st))
                 case "trace" where !(st.nodes ?? []).isEmpty && !(st.hops ?? []).isEmpty: steps.append(.trace(st))
+                case let t where Steps07.types.contains(t): if let s = Self.step07(st) { steps.append(s) }
                 case "predict": if let q = st.question { steps.append(.predict(q)) }
                 case "quiz":
                     for id in st.atoms ?? [] where !(C.atoms[id]?.qs.isEmpty ?? true) {
@@ -250,6 +282,12 @@ final class SessionModel {
             subPrefix = Swift.min(Swift.max(p.prefix ?? 24, r.lowerBound), r.upperBound)
             subMoved = false; subSolved = false; subMiss = nil
         case .trace: hop = 0; hopMiss = nil; hopSolved = false
+        case let .fill(p): fillS = FillState(p)
+        case .bugline: bugS = BuglineState()
+        case .stepper: stepS = StepperState()
+        case .gitgraph: gitS = GitgraphState()
+        case let .sequence(p): seqS = SequenceState(p)
+        case let .estimate(p): estS = EstimateState(p)
         default: break
         }
     }
@@ -441,6 +479,31 @@ final class SessionModel {
         hop += 1; hopMiss = nil; hopSolved = false
     }
 
+    /// „Lösung zeigen“ ist da: nach `Steps07.revealAfter` falschen „Prüfen“ (nur Typen ab 0.7.0)
+    var canReveal: Bool {
+        switch current {
+        case .fill: return fillS.canReveal
+        case .bugline: return bugS.canReveal
+        case let .stepper(p): return stepS.canReveal(p)
+        case .gitgraph: return gitS.canReveal
+        case .sequence: return seqS.canReveal
+        case .estimate: return estS.canReveal
+        default: return false
+        }
+    }
+    /// Setzt die richtige Lösung ein; danach erscheint `explain` und „Weiter“ wird aktiv
+    func reveal() {
+        switch current {
+        case let .fill(p): fillS.reveal(p)
+        case let .bugline(p): bugS.reveal(p)
+        case let .stepper(p): stepS.reveal(p)
+        case let .gitgraph(p): gitS.reveal(p)
+        case let .sequence(p): seqS.reveal(p)
+        case let .estimate(p): estS.reveal(p)
+        default: break
+        }
+    }
+
     func doubleN() { dn = dn * 2 + 1; presses += 1; lastOpDouble = true }
     func jumpMillion() { dn = (1 << 20) - 1; presses += 1; lastOpDouble = false }
 
@@ -453,6 +516,12 @@ final class SessionModel {
         case .match: return matchSolved
         case let .subnet(p): return p.subnetAsk == nil ? subMoved : subSolved
         case let .trace(p): return traceDone(p)
+        case .fill: return fillS.solved
+        case .bugline: return bugS.solved
+        case let .stepper(p): return stepS.done(p)
+        case .gitgraph: return gitS.solved
+        case .sequence: return seqS.solved
+        case .estimate: return estS.solved
         default: return true
         }
     }

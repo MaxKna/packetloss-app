@@ -45,3 +45,29 @@ jobs:
           xcodebuild -project Kernel.xcodeproj -scheme Kernel \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build | tail -n 40
+
+  test:
+    name: Tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - name: Unit-Tests (Simulator, ohne Signatur)
+        run: |
+          # Neuester verfügbarer iPhone-Simulator, unabhängig von den Gerätenamen der Xcode-Version
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ids = [x["udid"] for k, v in sorted(d.items(), reverse=True) if ".iOS-" in k for x in v if x["name"].startswith("iPhone")]
+          print(ids[0] if ids else "")')
+          if [ -z "$UDID" ]; then xcrun simctl list devices available; echo "::error::Kein iPhone-Simulator gefunden"; exit 1; fi
+          mkdir -p build
+          if ! xcodebuild -project Kernel.xcodeproj -scheme Kernel -destination "id=$UDID" \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO test > build/test.log 2>&1; then
+            grep -E "error:|: failed|Failing|Test Case .* failed" build/test.log | head -n 150
+            tail -n 60 build/test.log
+            exit 1
+          fi
+          grep -E "Executed|Test Suite .* (passed|failed)" build/test.log | tail -n 10
