@@ -17,12 +17,16 @@ const errors = [], warn = [];
 const err = (where, msg) => errors.push(`${where}: ${msg}`);
 
 const STEP_TYPES = new Set(['check', 'explore.cardSearch', 'explore.doubling', 'predict', 'name', 'quiz', 'topology',
-  'sort', 'match', 'subnet', 'trace', 'fill', 'bugline', 'stepper', 'gitgraph', 'sequence', 'estimate']);
+  'sort', 'match', 'subnet', 'trace', 'fill', 'bugline', 'stepper', 'gitgraph', 'sequence', 'estimate',
+  'buckets', 'terminal', 'packet', 'sim']);
 // Diese Typen kennt die App erst ab 0.5.0; ältere überspringen sie, dann fehlen Erklärungen
 const STEPS_050 = new Set(['sort', 'match', 'subnet', 'trace']);
 // … und diese erst ab 0.7.0
 const STEPS_070 = new Set(['fill', 'bugline', 'stepper', 'gitgraph', 'sequence', 'estimate']);
-const LANGS = new Set(['pseudo', 'py', 'js', 'java', 'ts', 'go', 'cs', 'sql', 'bash', 'text', 'yaml', 'http', 'hl7']);
+// … und diese erst ab 0.8.0
+const STEPS_080 = new Set(['buckets', 'terminal', 'packet', 'sim']);
+const LANGS_080 = new Set(['ps', 'cmd']);
+const LANGS = new Set(['pseudo', 'py', 'js', 'java', 'ts', 'go', 'cs', 'sql', 'bash', 'ps', 'cmd', 'text', 'yaml', 'http', 'hl7']);
 const semver = v => (v || '0.0.0').split('.').map(Number);
 const atLeast = (v, min) => { const a = semver(v), b = semver(min); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -219,13 +223,18 @@ function checkGraph(w, g) {
   else if (!(g.head in refs) && !seen.has(g.head)) err(w, `head ${g.head} ist weder ein Branch aus refs noch ein Commit`);
 }
 
-function checkStep070(w, st) {
+// Gemeinsame Felder der Schritte ab 0.7.0
+function stepBasics(w, st) {
   if (!str(st.title)) err(w, 'title fehlt');
   if (!str(st.lead)) err(w, 'lead fehlt');
   if (st.note !== undefined && !str(st.note)) err(w, 'note ist leer');
   if (!str(st.explain)) err(w, 'explain fehlt');
   for (const k of ['title', 'lead', 'note', 'explain']) noTicks(w, k, st[k]);
   if (st.lang !== undefined && !LANGS.has(st.lang)) err(w, `lang ${st.lang} unbekannt (erlaubt: ${[...LANGS].join(', ')})`);
+}
+
+function checkStep070(w, st) {
+  stepBasics(w, st);
 
   if (st.type === 'fill') {
     const n = codeLines(w, st.code, 1, 15);
@@ -407,7 +416,189 @@ function checkStep070(w, st) {
   }
 }
 
-let uses050 = null, uses070 = null;
+// buckets, terminal, packet, sim (ab App 0.8.0, siehe docs/inhaltsformat.md)
+// Optionaler Text: wenn vorhanden, nicht leer, höchstens max Zeichen, ohne Backticks
+function optText(w, label, v, max) {
+  if (v === undefined) return;
+  if (!str(v)) return err(w, `${label} ist leer`);
+  if (max && v.length > max) err(w, `${label} höchstens ${max} Zeichen, hat ${v.length}`);
+  noTicks(w, label, v);
+}
+// Pflichttext: wie optText, fehlt er, ist das ein Fehler
+function reqText(w, label, v, max) {
+  if (v === undefined) return err(w, `${label} fehlt`);
+  optText(w, label, v, max);
+}
+const num = v => typeof v === 'number' && Number.isFinite(v);
+
+function checkStep080(w, st) {
+  stepBasics(w, st);
+
+  if (st.type === 'buckets') {
+    const bs = list(st.buckets);
+    between(w, 'buckets', bs.length, 2, 4);
+    for (const b of bs) {
+      if (!isObj(b) || !str(b.id)) { err(w, 'jeder Eimer braucht eine id'); continue; }
+      reqText(w, `Eimer ${b.id} label`, b.label, 24);
+    }
+    const bids = bs.filter(isObj).map(b => b.id);
+    if (dupes(bids)) err(w, 'Eimer-IDs doppelt');
+    const items = list(st.items);
+    between(w, 'items', items.length, 4, 10);
+    const count = new Map(bids.map(b => [b, 0]));
+    for (const it of items) {
+      if (!isObj(it) || !str(it.id)) { err(w, 'jedes Element braucht eine id'); continue; }
+      reqText(w, `Element ${it.id} text`, it.text, 60);
+      if (!count.has(it.bucket)) err(w, `Element ${it.id}: Eimer ${it.bucket} fehlt`);
+      else count.set(it.bucket, count.get(it.bucket) + 1);
+      optText(w, `Element ${it.id} why`, it.why);
+    }
+    if (dupes(items.filter(isObj).map(it => it.id))) err(w, 'Element-IDs doppelt');
+    for (const [b, n] of count) if (!n) err(w, `Eimer ${b} bekommt kein Element`);
+    const most = Math.max(0, ...count.values());
+    if (items.length && most / items.length > 0.7)
+      warn.push(`${w}: ein Eimer hat ${most} von ${items.length} Elementen (über 70 %), das lässt sich raten`);
+  }
+
+  if (st.type === 'terminal') {
+    optText(w, 'prompt', st.prompt);
+    optText(w, 'intro', st.intro);
+    const turns = list(st.turns);
+    between(w, 'turns', turns.length, 1, 5);
+    turns.forEach((t, j) => {
+      const tw = `${w} turn ${j + 1}`;
+      if (!isObj(t)) return err(tw, 'Turn ist kein Objekt');
+      reqText(tw, 'task', t.task);
+      optText(tw, 'after', t.after);
+      const o = list(t.options);
+      between(tw, 'options', o.length, 2, 4);
+      let oks = 0;
+      for (const x of o) {
+        if (!isObj(x) || !str(x.cmd)) { err(tw, 'jede Option braucht cmd'); continue; }
+        if (x.cmd.includes('\n')) err(tw, `cmd ${x.cmd.split('\n')[0]}…: nur eine Zeile`);
+        if (x.cmd.length > 70) err(tw, `cmd höchstens 70 Zeichen, hat ${x.cmd.length}: ${x.cmd.slice(0, 30)}…`);
+        if (typeof x.out !== 'string') err(tw, `${x.cmd}: out fehlt (Text, darf leer sein)`);
+        else if (x.out.split('\n').length > 15) err(tw, `${x.cmd}: out höchstens 15 Zeilen, hat ${x.out.split('\n').length}`);
+        if (x.ok !== undefined && typeof x.ok !== 'boolean') err(tw, `${x.cmd}: ok muss true oder false sein`);
+        optText(tw, `${x.cmd} why`, x.why);
+        if (x.ok === true) oks++;
+        else if (x.why === undefined) warn.push(`${tw}: falsche Option ${x.cmd} ohne why`);
+      }
+      if (dupes(o.filter(isObj).map(x => x.cmd))) err(tw, 'cmd doppelt');
+      if (oks !== 1) err(tw, `genau eine Option mit ok: true nötig, gefunden ${oks}`);
+    });
+  }
+
+  if (st.type === 'packet') {
+    optText(w, 'name', st.name);
+    optText(w, 'unit', st.unit, 10);
+    const width = st.width;
+    const wOk = Number.isInteger(width) && width >= 1 && width <= 32;
+    if (!wOk) err(w, `width ${width} muss eine ganze Zahl von 1 bis 32 sein`);
+    if (st.hide !== undefined && typeof st.hide !== 'boolean') err(w, 'hide muss true oder false sein');
+    const fields = list(st.fields);
+    between(w, 'fields', fields.length, 2, 24);
+    let col = 0;   // Spalte, in der das nächste Feld beginnt
+    for (const f of fields) {
+      if (!isObj(f) || !str(f.id)) { err(w, 'jedes Feld braucht eine id'); continue; }
+      const fw = `${w} feld ${f.id}`;
+      reqText(fw, 'label', f.label, 24);
+      if (f.value !== undefined) {
+        if (!str(f.value)) err(fw, 'value ist leer');
+        else if (f.value.length > 40) err(fw, `value höchstens 40 Zeichen, hat ${f.value.length}`);
+      }
+      optText(fw, 'note', f.note);
+      if (!Number.isInteger(f.span) || f.span < 1) { err(fw, `span ${f.span} muss eine ganze Zahl ≥ 1 sein`); continue; }
+      if (!wOk) continue;
+      // Ein Feld passt in den Rest der Zeile oder beginnt am Zeilenanfang und belegt ganze Zeilen
+      if (f.span <= width - col) col = (col + f.span) % width;
+      else if (col === 0 && f.span % width === 0) col = 0;
+      else err(fw, `span ${f.span} passt nicht ins Raster: beginnt in Spalte ${col}, Zeile hat ${width}` +
+        (col === 0 ? ', mehrzeilige Felder brauchen ein Vielfaches von width' : ''));
+    }
+    const fids = fields.filter(isObj).map(f => f.id);
+    if (dupes(fids)) err(w, 'Feld-IDs doppelt');
+    const asks = list(st.asks);
+    between(w, 'asks', asks.length, 1, 6);
+    asks.forEach((a, j) => {
+      const aw = `${w} ask ${j + 1}`;
+      if (!isObj(a)) return err(aw, 'ask ist kein Objekt');
+      reqText(aw, 'q', a.q);
+      if (!fids.includes(a.answer)) err(aw, `answer ${a.answer} ist kein Feld`);
+      optText(aw, 'why', a.why);
+    });
+  }
+
+  if (st.type === 'sim') {
+    const c = st.control;
+    let values = [];
+    if (!isObj(c)) err(w, 'control fehlt');
+    else {
+      reqText(w, 'control.label', c.label, 24);
+      optText(w, 'control.unit', c.unit);
+      values = list(c.values);
+      between(w, 'control.values', values.length, 2, 12);
+      if (values.some(v => !str(v))) err(w, 'jeder Wert in control.values braucht Text');
+      if (dupes(values)) err(w, 'control.values doppelt');
+      for (const v of values) noTicks(w, `control.values ${v}`, v);
+      if (c.start !== undefined && !(Number.isInteger(c.start) && c.start >= 0 && c.start < values.length))
+        err(w, `control.start ${c.start} ist kein Index 0 bis ${values.length - 1}`);
+    }
+    const metrics = list(st.metrics);
+    between(w, 'metrics', metrics.length, 1, 4);
+    for (const m of metrics) {
+      if (!isObj(m) || !str(m.id)) { err(w, 'jede Metrik braucht eine id'); continue; }
+      reqText(w, `Metrik ${m.id} label`, m.label, 24);
+      optText(w, `Metrik ${m.id} unit`, m.unit);
+      if (m.max !== undefined && !(num(m.max) && m.max > 0)) err(w, `Metrik ${m.id}: max muss eine Zahl > 0 sein`);
+    }
+    const ms = metrics.filter(m => isObj(m) && str(m.id));
+    if (dupes(ms.map(m => m.id))) err(w, 'Metrik-IDs doppelt');
+    const states = list(st.states);
+    if (!Array.isArray(st.states)) err(w, 'states fehlt');
+    else if (isObj(c) && states.length !== values.length) err(w, `states: ${values.length} nötig (eins je control.values), gefunden ${states.length}`);
+    const hasNumber = new Set();
+    states.forEach((s, j) => {
+      const sw = `${w} state ${j + 1}`;
+      if (!isObj(s) || !isObj(s.values)) return err(sw, 'values fehlt');
+      for (const m of ms) {
+        const v = s.values[m.id];
+        if (num(v)) hasNumber.add(m.id);
+        else if (m.max !== undefined) err(sw, `values.${m.id} muss eine Zahl sein (Metrik mit max)`);
+        else if (!str(v)) err(sw, `values.${m.id} fehlt (Zahl oder Text)`);
+        else noTicks(sw, `values.${m.id}`, v);
+      }
+      for (const k of Object.keys(s.values)) if (!ms.some(m => m.id === k)) err(sw, `values.${k} ist keine Metrik`);
+      optText(sw, 'text', s.text);
+    });
+    for (const m of ms) if (m.max === undefined && states.length && !hasNumber.has(m.id))
+      warn.push(`${w}: Metrik ${m.id} hat weder max noch eine Zahl, sie zeigt nur Text`);
+    const a = st.ask;
+    if (!isObj(a)) err(w, 'ask fehlt');
+    else {
+      reqText(w, 'ask.q', a.q);
+      optText(w, 'ask.why', a.why);
+      if ((a.options === undefined) === (a.pick === undefined)) err(w, 'ask braucht genau eins von options und pick');
+      else if (a.options !== undefined) {
+        const o = list(a.options);
+        between(w, 'ask.options', o.length, 2, 4);
+        if (o.some(x => !str(x))) err(w, 'jede Option in ask.options braucht Text');
+        if (dupes(o)) err(w, 'ask.options doppelt');
+        for (const x of o) noTicks(w, 'ask.options', x);
+        if (!o.includes(a.answer)) err(w, `ask.answer ${a.answer} steht nicht unter ask.options`);
+      } else {
+        const p = list(a.pick);
+        if (!p.length) err(w, 'ask.pick muss eine nicht leere Liste sein');
+        if (dupes(p)) err(w, 'ask.pick doppelt');
+        for (const x of p) if (!values.includes(x)) err(w, `ask.pick: ${x} steht nicht unter control.values`);
+        if (values.length && values.every(v => p.includes(v))) err(w, 'ask.pick darf nicht alle Werte enthalten');
+        if (a.answer !== undefined) err(w, 'ask.answer gibt es nur mit options');
+      }
+    }
+  }
+}
+
+let uses050 = null, uses070 = null, uses080 = null;
 const allAtoms = new Map();
 for (const ref of manifest.packs) {
   const file = path.join(dir, ref.file);
@@ -473,6 +664,11 @@ for (const ref of manifest.packs) {
         uses070 = uses070 || w;
         checkStep070(w, st);
       }
+      // ps und cmd kennt die App erst ab 0.8.0, auch als Etikett eines älteren Schritttyps
+      if (STEPS_080.has(st.type) || LANGS_080.has(st.lang)) uses080 = uses080 || w;
+      if (STEPS_080.has(st.type)) {
+        checkStep080(w, st);
+      }
       if (st.type === 'quiz') for (const a of st.atoms || []) {
         // Regel: nur abfragen, was die Lektion selbst vermittelt, also nur Atome aus diesem Paket
         if (!local.has(a)) err(w, `Atom ${a} gehört nicht zu diesem Abschnitt`);
@@ -493,6 +689,8 @@ if (uses050 && !atLeast(manifest.minApp, '0.5.0'))
   err('manifest', `minApp muss mindestens 0.5.0 sein, ${uses050} nutzt einen Schritttyp ab App 0.5.0`);
 if (uses070 && !atLeast(manifest.minApp, '0.7.0'))
   err('manifest', `minApp muss mindestens 0.7.0 sein, ${uses070} nutzt einen Schritttyp ab App 0.7.0`);
+if (uses080 && !atLeast(manifest.minApp, '0.8.0'))
+  err('manifest', `minApp muss mindestens 0.8.0 sein, ${uses080} nutzt einen Schritttyp oder eine Sprache (lang) ab App 0.8.0`);
 
 // Add-ons: Pfad und Abschnitte müssen existieren, Add-on-Abschnitte gehören zu keinem Pfad direkt
 const corePaths = new Map([...[...depPaths].map(([id, sections]) => [id, { id, sections }]), ...manifest.paths.map(p => [p.id, p])]);

@@ -208,7 +208,7 @@ Sechs weitere Erkunden-Schritte. Wie die Schritte ab 0.5.0 werden sie nicht bewe
 - Gemeinsame Felder: `type`, `title`, `lead`, optional `note`. `explain` ist bei allen sechs Pflicht und erscheint nach dem Lösen.
 - **Lösung zeigen:** Nach 2 falschen „Prüfen“ in einem Schritt erscheint neben „Prüfen“ der Knopf „Lösung zeigen“. Er setzt die richtige Lösung ein, zeigt `explain` und macht „Weiter“ aktiv (bei `stepper` je Frame, bei `estimate` stellt er den Regler auf `answer`).
 - Ältere Apps überspringen diese Typen. Wer sie nutzt, setzt im Manifest `minApp` auf mindestens `"0.7.0"`, sonst meldet die Prüfung einen Fehler.
-- Code (`fill`, `bugline`, `stepper`) erscheint in Mono mit Zeilennummern, ohne Umbruch. `lang` (optional) ist nur ein Etikett und einer von `pseudo`, `py`, `js`, `java`, `ts`, `go`, `cs`, `sql`, `bash`, `text`, `yaml`, `http`, `hl7`. Ein Schritt hat genau eine Sprache.
+- Code (`fill`, `bugline`, `stepper`) erscheint in Mono mit Zeilennummern, ohne Umbruch. `lang` (optional) ist nur ein Etikett und einer von `pseudo`, `py`, `js`, `java`, `ts`, `go`, `cs`, `sql`, `bash`, `ps`, `cmd`, `text`, `yaml`, `http`, `hl7` (`ps` und `cmd` ab App 0.8.0). Ein Schritt hat genau eine Sprache.
 - Backticks werden wörtlich angezeigt. Erlaubt sind sie nur in `code`, `commands`, `tiles`, `fix` und in den Werten von `stepper` (`values`, `ask.options`, `ask.answer`). In allen anderen Texten (`title`, `lead`, `note`, `explain`, `hint`, `notes`, `text`, `stack`, `why`, `prompt`, `unit`, `msg`, `label`, `lane`, Branch- und Variablennamen) sind sie ein Fehler.
 - Anzahlen und Längen in den Regeln unten gelten einschließlich der Grenzen. Zeilen zählen ab 1, `code` wird an `\n` geteilt.
 
@@ -394,9 +394,156 @@ Schätzen mit einem Regler. „Prüfen“: im Toleranzfenster richtig (mit der g
 - Das Toleranzfenster deckt höchstens ein Drittel des Reglerwegs ab. Gemessen wird auf der Skala des Reglers (bei `log` mit Logarithmen), und zwar nur der Teil des Fensters, der zwischen `min` und `max` liegt – Werte außerhalb kann der Regler nicht erreichen.
 - `start` (optional, sonst Mitte) liegt zwischen `min` und `max`. `step` (optional, größer als 0, Standard 1) gibt es nur bei `lin`; `log` rastet auf 2 gültige Ziffern. `decimals` ist 0, 1 oder 2 (Standard 0).
 
+## Schritte ab App 0.8.0: buckets, terminal, packet, sim
+
+Vier weitere Erkunden-Schritte. Sie verhalten sich wie die Schritte ab 0.7.0: nicht bewertet, ab Fortgeschritten beim Überspringen weg, beliebig viele Versuche, „Weiter“ erst, wenn gelöst.
+
+- Gemeinsame Felder: `type`, `title`, `lead`, optional `note`. `explain` ist Pflicht und erscheint nach dem Lösen.
+- **Lösung zeigen:** nach 2 Fehlversuchen, bei `terminal` je Turn, bei `packet` je Frage. Er setzt die Lösung ein und zeigt `explain` bzw. `why`.
+- Ältere Apps überspringen diese Typen. Wer sie nutzt, setzt im Manifest `minApp` auf mindestens `"0.8.0"`, sonst meldet die Prüfung einen Fehler.
+- `lang` (optional, bei `terminal`) ist einer der Werte aus dem Abschnitt zu 0.7.0, dazu `ps` (PowerShell) und `cmd` (Windows-Eingabeaufforderung). Auch ein 0.7.0-Schritt mit `ps` oder `cmd` braucht `minApp` 0.8.0.
+- Backticks sind nur in `cmd`, `out` (bei `terminal`) und `value` (bei `packet`) erlaubt, in allen anderen Texten ein Fehler.
+- Anzahlen und Längen gelten einschließlich der Grenzen. Optionale Texte dürfen fehlen, aber nicht leer sein.
+
+### Schritt „buckets“
+
+In Kategorien sortieren. Kachel antippen, dann Eimer antippen; „Prüfen“ (wenn alles einsortiert ist) lässt richtige mit ✓ liegen und schickt falsche mit ✗ und ihrem `why` zurück in den Vorrat. Ein „Prüfen“ mit mindestens einem Fehler zählt als ein Fehlversuch.
+
+```json
+{
+  "type": "buckets",
+  "title": "TCP oder UDP?",
+  "lead": "Welches Protokoll passt zu welcher Anwendung?",
+  "buckets": [ { "id": "tcp", "label": "TCP" }, { "id": "udp", "label": "UDP" } ],
+  "items": [
+    { "id": "i1", "text": "Videotelefonie", "bucket": "udp", "why": "Ein verspätetes Bild nützt nichts mehr – lieber weiter." },
+    { "id": "i2", "text": "Datei herunterladen", "bucket": "tcp", "why": "Jedes Byte muss ankommen." },
+    { "id": "i3", "text": "Webseite laden", "bucket": "tcp" },
+    { "id": "i4", "text": "DNS-Anfrage", "bucket": "udp" }
+  ],
+  "explain": "TCP garantiert Vollständigkeit, UDP ist schneller und verzeiht Verluste."
+}
+```
+
+- `buckets` hat 2 bis 4 Eimer mit eindeutiger `id` und `label` (höchstens 24 Zeichen).
+- `items` hat 4 bis 10 Elemente mit eindeutiger `id`, `text` (höchstens 60 Zeichen) und `bucket` (ein vorhandener Eimer). `why` ist optional (sonst „Gehört woanders hin.“).
+- Jeder Eimer bekommt mindestens ein Element. Liegen mehr als 70 % der Elemente in einem Eimer, warnt die Prüfung: Dann lässt sich zu leicht raten.
+
+### Schritt „terminal“
+
+Mini-Terminal. Je Turn eine Aufgabe und 2 bis 4 Befehle; antippen heißt ausführen. Der richtige Befehl wandert mit Ausgabe in den Verlauf, ein falscher zeigt seine Ausgabe mit ✗ und `why` (sonst „Hilft hier nicht weiter.“) und ist danach ausgegraut.
+
+```json
+{
+  "type": "terminal",
+  "title": "Ist der Server erreichbar?",
+  "lead": "Untersuch das Problem Befehl für Befehl.",
+  "lang": "bash",
+  "prompt": "pc:~$",
+  "intro": "Die Webseite intern.example lädt nicht.",
+  "turns": [
+    {
+      "task": "Bekommt der Name überhaupt eine Adresse?",
+      "options": [
+        { "cmd": "dig +short intern.example", "out": "10.0.0.5", "ok": true },
+        { "cmd": "ping -c 2 intern.example", "out": "64 bytes from 10.0.0.5: icmp_seq=1 ttl=63 time=0.8 ms", "why": "Klappt auch, prüft aber gleich zwei Dinge auf einmal." },
+        { "cmd": "ip addr", "out": "2: eth0: … inet 10.0.0.20/24", "why": "Zeigt nur die eigene Adresse." }
+      ],
+      "after": "DNS funktioniert: 10.0.0.5."
+    },
+    {
+      "task": "Läuft der Webserver auf Port 443?",
+      "options": [
+        { "cmd": "nc -zv 10.0.0.5 443", "out": "nc: connect to 10.0.0.5 port 443 (tcp) failed: Connection refused", "ok": true },
+        { "cmd": "traceroute 10.0.0.5", "out": " 1  10.0.0.5  0.512 ms", "why": "Zeigt den Weg, nicht den Dienst." }
+      ]
+    }
+  ],
+  "explain": "Schicht für Schicht: Name → Erreichbarkeit → Dienst."
+}
+```
+
+- `prompt` (optional, Standard `$`) steht vor jedem Befehl im Verlauf. `intro` (optional) steht über dem Terminal.
+- `turns` hat 1 bis 5 Einträge. Jeder hat `task` (Pflicht), `after` (optional, erscheint im Verlauf als Kommentar mit `#`) und `options`.
+- `options` hat 2 bis 4 Befehle. `cmd` ist im Turn eindeutig, eine Zeile, höchstens 70 Zeichen. `out` ist Pflicht und hat höchstens 15 Zeilen, darf aber leer sein (`""`). **Genau eine** Option hat `"ok": true`.
+- Falsche Optionen sollten ein `why` haben, sonst warnt die Prüfung.
+- Ausgaben sind realistisch (echt ausgeführt oder aus der Doku), Adressen aus den Doku-Bereichen (RFC 5737, RFC 3849, `example`), keine echten Namen oder Pfade.
+
+### Schritt „packet“
+
+Paket zerlegen. Die Felder eines Kopfes liegen in einem Raster; je Frage tippt man das passende Feld an. Richtig: Feld bleibt mit ✓ markiert, `why`, nächste Frage. Falsch: „Das ist {label}.“ und dessen `note`.
+
+```json
+{
+  "type": "packet",
+  "title": "Der IPv4-Kopf",
+  "lead": "Jede Zeile sind 32 Bit.",
+  "name": "IPv4-Header",
+  "width": 32,
+  "unit": "Bit",
+  "fields": [
+    { "id": "ver", "label": "Version", "span": 4, "value": "4" },
+    { "id": "ihl", "label": "IHL", "span": 4, "value": "5" },
+    { "id": "tos", "label": "DSCP/ECN", "span": 8 },
+    { "id": "len", "label": "Gesamtlänge", "span": 16, "value": "60" },
+    { "id": "ttl", "label": "TTL", "span": 8, "value": "64", "note": "Time to Live: jeder Router zieht 1 ab." },
+    { "id": "proto", "label": "Protokoll", "span": 8, "value": "6" },
+    { "id": "chk", "label": "Prüfsumme", "span": 16 },
+    { "id": "src", "label": "Quelladresse", "span": 32, "value": "192.0.2.10" }
+  ],
+  "asks": [
+    { "q": "Welches Feld verhindert, dass ein Paket ewig im Kreis läuft?", "answer": "ttl", "why": "Bei 0 wird das Paket verworfen." },
+    { "q": "Wo steht, wer das Paket geschickt hat?", "answer": "src" }
+  ],
+  "hide": false,
+  "explain": "Router lesen nur den Kopf – die Nutzdaten bleiben unberührt."
+}
+```
+
+- `width` ist eine ganze Zahl von 1 bis 32 (Spalten je Zeile). `fields` hat 2 bis 24 Felder in Reihenfolge von links oben, mit eindeutiger `id`, `label` (höchstens 24 Zeichen) und `span` (ganze Zahl ≥ 1).
+- **Raster-Regel:** Ein Feld passt entweder in den Rest seiner Zeile oder beginnt am Zeilenanfang und belegt ganze Zeilen (`span` ist ein Vielfaches von `width`, etwa 128 für eine IPv6-Adresse bei `width` 32). Im Beispiel füllen `ttl`, `proto` und `chk` die zweite Zeile; ohne `proto` und `chk` würde `src` in Spalte 8 beginnen und wäre ein Fehler. Das Raster muss hinten nicht voll sein.
+- `value` (optional, höchstens 40 Zeichen) erscheint in Mono im Feld. `note` (optional) erscheint, wenn das Feld falsch angetippt wird.
+- `unit` (optional, höchstens 10 Zeichen, etwa `Bit` oder `Byte`) zeigt ein Lineal über dem Raster. Ohne `unit` kein Lineal, etwa für Text-Formate wie HTTP oder HL7. `name` (optional) ist die Überschrift.
+- `hide: true` zeigt die `label` erst, wenn das Feld richtig angetippt wurde (für Profi).
+- `asks` hat 1 bis 6 Fragen mit `q`, `answer` (eine Feld-`id`) und optional `why`.
+
+### Schritt „sim“
+
+Simulation. Ein Regler mit Rasten schaltet zwischen vorberechneten Zuständen; je Zustand zeigen die Metriken ihren Wert, bei `max` mit Balken. Darunter steht eine Frage, „Prüfen“ geht jederzeit.
+
+```json
+{
+  "type": "sim",
+  "title": "Wenn Pakete verloren gehen",
+  "lead": "Dreh am Paketverlust und beobachte TCP.",
+  "control": { "label": "Paketverlust", "unit": "%", "values": ["0", "0,1", "1", "2", "5"], "start": 0 },
+  "metrics": [
+    { "id": "tp", "label": "Durchsatz", "unit": "Mbit/s", "max": 100 },
+    { "id": "rt", "label": "Wiederholungen", "unit": "pro s" }
+  ],
+  "states": [
+    { "values": { "tp": 94, "rt": 0 }, "text": "Volle Leitung." },
+    { "values": { "tp": 60, "rt": 9 } },
+    { "values": { "tp": 22, "rt": 85 }, "text": "Jeder Verlust halbiert das Sendefenster." },
+    { "values": { "tp": 14, "rt": 160 } },
+    { "values": { "tp": 6, "rt": 380 } }
+  ],
+  "ask": { "q": "Ab welchem Verlust bleibt weniger als ein Viertel des Durchsatzes?", "pick": ["1", "2", "5"], "why": "Schon 1 % drückt TCP auf etwa ein Fünftel." },
+  "explain": "TCP deutet Verlust als Stau und bremst – deshalb wirkt wenig Verlust so stark."
+}
+```
+
+- `control`: `label` (höchstens 24 Zeichen), `unit` optional, `values` 2 bis 12 eindeutige Beschriftungen (Text, etwa `"0,1"`), `start` optional (Index in `values`, Standard 0).
+- `metrics` hat 1 bis 4 Einträge mit eindeutiger `id`, `label` (höchstens 24 Zeichen), `unit` optional und `max` optional (Zahl größer als 0, dann mit Balken).
+- `states` hat genau so viele Einträge wie `control.values`. Jeder hat `values` mit genau den Metrik-ids: bei Metriken mit `max` eine Zahl, sonst Zahl oder Text. `text` ist optional. Hat eine Metrik weder `max` noch irgendwo eine Zahl, warnt die Prüfung.
+- `ask` ist Pflicht und hat `q`, optional `why` und **genau eins** von
+  - `options` (2 bis 4 eindeutige Texte) mit `answer` (einer davon): Auswahl wie bei `predict`;
+  - `pick`: nicht leere Liste von Werten aus `control.values`, aber nicht alle. „Prüfen“ wertet die aktuelle Reglerstellung. `answer` gibt es hier nicht.
+- Zahlen in `states` sind nachvollziehbar (Formel, Messung oder Quelle) und gerundet, keine Scheingenauigkeit.
+
 ## Manifest: minApp
 
-`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Wer `sort`, `match`, `subnet` oder `trace` nutzt, braucht mindestens `"0.5.0"`. Wer `fill`, `bugline`, `stepper`, `gitgraph`, `sequence` oder `estimate` nutzt, braucht mindestens `"0.7.0"`. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
+`minApp` (optional, z. B. `"0.3.0"`) nennt die kleinste App-Version, die alle Inhalte darstellt. Wer `sort`, `match`, `subnet` oder `trace` nutzt, braucht mindestens `"0.5.0"`. Wer `fill`, `bugline`, `stepper`, `gitgraph`, `sequence` oder `estimate` nutzt, braucht mindestens `"0.7.0"`. Wer `buckets`, `terminal`, `packet` oder `sim` nutzt, braucht mindestens `"0.8.0"`. Die Prüfung gibt es ab App 0.3.0: Solche Apps laden zu neue Inhalte nicht und melden, dass ein Update nötig ist. App 0.2.0 kennt `minApp` nicht und würde die Inhalte laden. Bevor ein öffentlicher Inhalts-Host online geht, muss klar sein, dass 0.2.0 nirgends mehr läuft.
 
 ## Add-ons
 
