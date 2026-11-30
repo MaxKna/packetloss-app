@@ -119,7 +119,7 @@ struct DragSource: ViewModifier {
     @State private var frame: CGRect = .zero
     @GestureState private var pressing = false
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         content
             .opacity(dnd.item == id ? 0.35 : 1)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
@@ -163,9 +163,9 @@ struct DropTarget: ViewModifier {
 
     @Environment(DragDrop.self) private var dnd
 
-    func body(content: Content) -> some View {
+    func body(content: Self.Content) -> some View {
         let h = dnd.highlights(id, accepts: accepts)
-        content
+        return content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
                 dnd.register(id, frame: r, accepts: accepts)
             }
