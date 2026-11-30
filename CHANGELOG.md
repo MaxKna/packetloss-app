@@ -5,8 +5,13 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+## [0.7.0] – 2026-11-30
+
 ### Hinzugefügt
-- Demo-Modus: Einstellungen → „Schritttypen ansehen“ startet einen Rundgang mit je einem echten Beispiel pro Schritttyp, einzeln oder alle nacheinander. Jeder Schritt lässt sich überspringen; Antworten ändern den Lernstand nicht.
+- Sechs neue Lektionsschritte zum Erkunden (nicht bewertet, beliebig viele Versuche, ab Fortgeschritten überspringbar): `fill` (Code-Lücke: Kacheln in Lücken im Code setzen), `bugline` (die fehlerhafte Code-Zeile antippen, danach die korrigierte Zeile), `stepper` (Code Schritt für Schritt mit Variablen-Tabelle und optionalem Aufrufstapel, an Fragen den nächsten Wert wählen), `gitgraph` (Git-Graph vor und nach Befehlen: Ergebnis vorhersagen oder ausführen), `sequence` (Nachrichten eines Ablaufdiagramms in die richtige Reihenfolge legen) und `estimate` (Wert mit Regler schätzen, linear oder logarithmisch, mit Toleranz). Code erscheint mit Zeilennummern, waagerecht scrollbar. Nach zwei Fehlversuchen gibt es „Lösung zeigen“. Ungültige Schritte überspringt die App. Inhalte damit brauchen `minApp` 0.7.0.
+- Demo-Modus: Einstellungen → „Schritttypen ansehen“ startet einen Rundgang mit je einem echten Beispiel pro Schritttyp, einzeln oder alle nacheinander, jetzt auch mit den sechs neuen Typen. Jeder Schritt lässt sich überspringen; Antworten ändern den Lernstand nicht.
+- Beispielinhalt: dritte Lektion „Code, Git und Abläufe“ mit je einem Schritt der neuen Typen und einer Abfrage zum Merge-Commit.
+- Unit-Tests (Ziel `KernelTests`) für die Logik der neuen Schritte; die CI führt sie im Simulator aus.
 
 ## [0.6.0] – 2026-11-30
 

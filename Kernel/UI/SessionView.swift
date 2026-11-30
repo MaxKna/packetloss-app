@@ -76,6 +76,12 @@ struct SessionView: View {
             case .match(let p): MatchStepView(S: S, step: p, color: pathColor)
             case .subnet(let p): SubnetStepView(S: S, step: p, color: pathColor)
             case .trace(let p): TraceStepView(S: S, step: p, color: pathColor)
+            case .fill(let p): FillStepView(S: S, step: p, color: pathColor)
+            case .bugline(let p): BuglineStepView(S: S, step: p, color: pathColor)
+            case .stepper(let p): StepperStepView(S: S, step: p, color: pathColor)
+            case .gitgraph(let p): GitgraphStepView(S: S, step: p, color: pathColor)
+            case .sequence(let p): SequenceStepView(S: S, step: p, color: pathColor)
+            case .estimate(let p): EstimateStepView(S: S, step: p, color: pathColor)
             case .offer: offer
             default: QuestionBody(S: S, st: st, color: pathColor)
             }
@@ -134,6 +140,8 @@ struct SessionView: View {
                 }
             case .sort, .match, .subnet, .trace:
                 taskFoot(st)
+            case .fill, .bugline, .stepper, .gitgraph, .sequence, .estimate:
+                foot07(st)
             case .offer:
                 Foot {
                     HStack(spacing: 10) {
@@ -205,6 +213,127 @@ struct SessionView: View {
                     EmptyView()
                 }
             }
+        }
+    }
+
+    /// Fuß der Schritte ab 0.7.0: „Prüfen“ (oder Blättern bei stepper, „Ausführen“ bei gitgraph ohne Optionen),
+    /// nach zwei Fehlversuchen daneben „Lösung zeigen“; gelöst: Erklärung und „Weiter“
+    @ViewBuilder
+    func foot07(_ st: SessionModel.Step) -> some View {
+        if S.exploreReady {
+            let p: LessonStep? = {
+                switch st {
+                case let .fill(p), let .bugline(p), let .stepper(p), let .gitgraph(p), let .sequence(p), let .estimate(p): return p
+                default: return nil
+                }
+            }()
+            let revealed: Bool = {
+                switch st {
+                case .fill: return S.fillS.revealed
+                case .bugline: return S.bugS.revealed
+                case .gitgraph: return S.gitS.revealed
+                case .sequence: return S.seqS.revealed
+                case .estimate: return S.estS.revealed
+                default: return false
+                }
+            }()
+            let headline: String = {
+                if revealed { return "lösung gezeigt" }
+                switch st {
+                case .fill: return "✓ alle lücken stimmen"
+                case .bugline: return "✓ fehler gefunden"
+                case .stepper: return "✓ durchgerechnet"
+                case .gitgraph: return S.gitS.executed ? "✓ ausgeführt" : "✓ richtig vorhergesagt"
+                case .sequence: return "✓ richtige reihenfolge"
+                case .estimate: return "✓ gut geschätzt"
+                default: return "✓"
+                }
+            }()
+            let isStepper: Bool = { if case .stepper = st { return true }; return false }()
+            Foot(kind: .ok) {
+                Text(headline).font(.mono(14, .semibold)).foregroundStyle(K.ok)
+                if let e = p?.explain { Text(Inline.render(e)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                if isStepper {
+                    HStack(spacing: 10) {
+                        Button("Zurück") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.stepS.back() } }
+                            .kButton(.outline)
+                            .disabled(S.stepS.isFirst)
+                        Button("Weiter") { S.next() }.kButton(.ok)
+                    }
+                } else {
+                    Button("Weiter") { S.next() }.kButton(.ok)
+                }
+            }
+        } else {
+            Foot {
+                switch st {
+                case let .stepper(p):
+                    // „Lösung zeigen“ steht bei stepper im Fragefeld (StepperStepView)
+                    HStack(spacing: 10) {
+                        Button("Zurück") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.stepS.back() } }
+                            .kButton(.outline)
+                            .disabled(S.stepS.isFirst)
+                        Button(S.stepS.frameClear(p) ? "Nächster Schritt" : "Erst den Wert wählen") {
+                            Haptic.tap()
+                            withAnimation(.easeOut(duration: 0.15)) { S.stepS.next(p) }
+                        }
+                        .kButton()
+                        .disabled(!S.stepS.frameClear(p))
+                    }
+                case let .gitgraph(p) where p.graphOptions == nil:
+                    Button("Ausführen") {
+                        Haptic.tap()
+                        withAnimation(.easeInOut(duration: 0.4)) { S.gitS.execute() }
+                    }
+                    .kButton()
+                default:
+                    HStack(spacing: 10) {
+                        if S.canReveal {
+                            Button("Lösung zeigen") { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { S.reveal() } }.kButton(.outline)
+                        }
+                        check07(st)
+                    }
+                }
+            }
+        }
+    }
+
+    /// „Prüfen“ der Schritte ab 0.7.0; ohne vollständige Eingabe mit Hinweis im Knopf und inaktiv
+    @ViewBuilder
+    func check07(_ st: SessionModel.Step) -> some View {
+        switch st {
+        case let .fill(p):
+            Button(S.fillS.complete ? "Prüfen" : "Erst alle Lücken füllen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.fillS.check(p) }
+                Haptic.result(S.fillS.solved)
+            }
+            .kButton().disabled(!S.fillS.complete)
+        case let .bugline(p):
+            Button(S.bugS.sel != nil ? "Prüfen" : "Erst eine Zeile antippen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.bugS.check(p) }
+                Haptic.result(S.bugS.solved)
+            }
+            .kButton().disabled(S.bugS.sel == nil)
+        case let .gitgraph(p):
+            Button(S.gitS.pick != nil ? "Prüfen" : "Erst eine Option wählen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.gitS.check(p) }
+                Haptic.result(S.gitS.solved)
+            }
+            .kButton().disabled(S.gitS.pick == nil)
+        case let .sequence(p):
+            Button(S.seqS.complete ? "Prüfen" : "Erst alle Nachrichten legen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.seqS.check(p) }
+                Haptic.result(S.seqS.solved)
+            }
+            .kButton().disabled(!S.seqS.complete)
+        case let .estimate(p):
+            Button("Prüfen") {
+                withAnimation(.easeOut(duration: 0.15)) { S.estS.check(p) }
+                Haptic.result(S.estS.solved)
+            }
+            .kButton()
+        default:
+            EmptyView()
         }
     }
 

@@ -113,6 +113,52 @@ struct LessonStep: Decodable, Hashable {
     /// Station eines Pakets im Netzplan, optional mit Frage nach dem nächsten Gerät
     struct Hop: Decodable, Hashable { var at: String; var text: String; var ask: Ask? }
 
+    // fill, bugline, stepper, gitgraph, sequence, estimate (ab App 0.7.0)
+    /// Lücke `{{id}}` im Code bei `fill`
+    struct Blank: Decodable, Hashable { var id: String; var answer: String; var hint: String? }
+    /// Frage in einem Frame von `stepper`: Welchen Wert hat `variable` jetzt?
+    struct FrameAsk: Decodable, Hashable {
+        var variable: String
+        var options: [String]
+        var answer: String
+        var why: String?
+        enum CodingKeys: String, CodingKey { case variable = "var", options, answer, why }
+    }
+    /// Zustand nach einer Zeile bei `stepper`
+    struct Frame: Decodable, Hashable {
+        var line: Int?
+        var values: [String: String]
+        var text: String?
+        var ask: FrameAsk?
+        /// Aufrufstapel, oberstes zuletzt
+        var stack: [String]?
+    }
+    /// Commit in einem Git-Graphen; `lane` ist der Name der Spur
+    struct Commit: Decodable, Hashable {
+        var id: String
+        var lane: String
+        var parents: [String]
+        var msg: String?
+        enum CodingKeys: String, CodingKey { case id, lane, parents, msg }
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            lane = try c.decode(String.self, forKey: .lane)
+            parents = try c.decodeIfPresent([String].self, forKey: .parents) ?? []
+            msg = try c.decodeIfPresent(String.self, forKey: .msg)
+        }
+    }
+    /// Git-Graph: Commits in zeitlicher Reihenfolge, Branches → Commit, HEAD als Branch-Name oder Commit-ID
+    struct Graph: Decodable, Hashable { var commits: [Commit]; var refs: [String: String]; var head: String }
+    /// Antwort bei `gitgraph`: ein möglicher Graph nach den Befehlen
+    struct GraphOption: Decodable, Hashable { var id: String; var graph: Graph; var why: String? }
+    /// Beteiligter bei `sequence`
+    struct Actor: Decodable, Hashable { var id: String; var label: String }
+    /// Nachricht bei `sequence`; im Inhalt in der richtigen Reihenfolge
+    struct Message: Decodable, Hashable { var id: String; var from: String; var to: String; var text: String }
+    /// Toleranz bei `estimate`: genau eins von `abs` (Abstand) oder `factor` (> 1)
+    struct Tolerance: Decodable, Hashable { var abs: Double?; var factor: Double? }
+
     var type: String
     var question: Question?
     var atoms: [String]?
@@ -144,16 +190,53 @@ struct LessonStep: Decodable, Hashable {
     /// Frage bei `subnet` (im JSON ebenfalls `ask`)
     var subnetAsk: SubnetAsk?
     var hops: [Hop]?
+    // fill, bugline, stepper: Code mit Zeilennummern, `lang` nur als Etikett
+    var lang: String?
+    var code: String?
+    var blanks: [Blank]?
+    var tiles: [String]?
+    /// Fehlerhafte Zeile bei `bugline` (1-basiert, im JSON `answer`)
+    var bugLine: Int?
+    /// Hinweise je Zeilennummer bei `bugline`
+    var notes: [String: String]?
+    var fix: String?
+    var vars: [String]?
+    var frames: [Frame]?
+    // gitgraph
+    var before: Graph?
+    var after: Graph?
+    var commands: [String]?
+    /// Antworten bei `gitgraph` (im JSON `options`) und die richtige (im JSON `answer`)
+    var graphOptions: [GraphOption]?
+    var graphAnswer: String?
+    // sequence
+    var actors: [Actor]?
+    var messages: [Message]?
+    var fixed: [String]?
+    // estimate (im JSON `min`, `max`, `start`, `answer`, `step`)
+    var prompt: String?
+    var estMin: Double?
+    var estMax: Double?
+    var estStart: Double?
+    var estAnswer: Double?
+    var estStep: Double?
+    var scale: String?
+    var unit: String?
+    var decimals: Int?
+    var tolerance: Tolerance?
 
     enum CodingKeys: String, CodingKey {
         case type, question, atoms, title, lead, note, count, sorted, target, start, items, nodes, links, ask, minTaps
         case explain, pairs, address, prefix, min, max, hops
+        case lang, code, blanks, tiles, answer, notes, fix, vars, frames, before, after, commands, options
+        case actors, messages, fixed, prompt, step, scale, unit, decimals, tolerance
     }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
-        let strict = Self.known.contains(type)
+        // Die Typen ab 0.7.0 tolerant lesen: Ein kaputter Schritt fällt allein weg (`Steps07.playable`), nicht das ganze Paket
+        let strict = Self.known.contains(type) && !Steps07.types.contains(type)
         // Felder bekannter Typen streng lesen; bei unbekannten Typen aus neuerem Inhalt nichts scheitern lassen
         func field<T: Decodable>(_ t: T.Type, _ k: CodingKeys) throws -> T? {
             if strict { return try c.decodeIfPresent(t, forKey: k) }
@@ -180,11 +263,45 @@ struct LessonStep: Decodable, Hashable {
         hops = try field([Hop].self, .hops)
         // `items` und `ask` haben je nach Typ eine andere Form
         if type == "sort" { sortItems = try field([SortItem].self, .items) } else { items = try field([NameItem].self, .items) }
-        if type == "subnet" { subnetAsk = try field(SubnetAsk.self, .ask) } else { ask = try field(Ask.self, .ask) }
+        if type == "subnet" { subnetAsk = try field(SubnetAsk.self, .ask) } else if type != "stepper" { ask = try field(Ask.self, .ask) }
+        lang = try field(String.self, .lang)
+        code = try field(String.self, .code)
+        blanks = try field([Blank].self, .blanks)
+        tiles = try field([String].self, .tiles)
+        notes = try field([String: String].self, .notes)
+        fix = try field(String.self, .fix)
+        vars = try field([String].self, .vars)
+        frames = try field([Frame].self, .frames)
+        before = try field(Graph.self, .before)
+        after = try field(Graph.self, .after)
+        commands = try field([String].self, .commands)
+        actors = try field([Actor].self, .actors)
+        messages = try field([Message].self, .messages)
+        fixed = try field([String].self, .fixed)
+        prompt = try field(String.self, .prompt)
+        scale = try field(String.self, .scale)
+        unit = try field(String.self, .unit)
+        decimals = try field(Int.self, .decimals)
+        tolerance = try field(Tolerance.self, .tolerance)
+        // `answer`, `options`, `min`, `max`, `start` haben je nach Typ eine andere Form
+        switch type {
+        case "bugline": bugLine = try field(Int.self, .answer)
+        case "gitgraph":
+            graphOptions = try field([GraphOption].self, .options)
+            graphAnswer = try field(String.self, .answer)
+        case "estimate":
+            estMin = try field(Double.self, .min)
+            estMax = try field(Double.self, .max)
+            estStart = try field(Double.self, .start)
+            estAnswer = try field(Double.self, .answer)
+            estStep = try field(Double.self, .step)
+        default: break
+        }
     }
 
     static let known: Set<String> = ["check", "explore.cardSearch", "explore.doubling", "predict", "name", "quiz", "topology",
-                                     "sort", "match", "subnet", "trace"]
+                                     "sort", "match", "subnet", "trace",
+                                     "fill", "bugline", "stepper", "gitgraph", "sequence", "estimate"]
 }
 
 struct Lesson: Decodable, Hashable {
