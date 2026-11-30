@@ -138,7 +138,8 @@ extension SettingsView {
             .tint(K.accent)
             .padding(14)
             .background(K.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))            if E.demoMode { showcaseList }
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
+            if E.demoMode { showcaseList }
         }
     }
 
