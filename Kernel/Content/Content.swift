@@ -159,6 +159,55 @@ struct LessonStep: Decodable, Hashable {
     /// Toleranz bei `estimate`: genau eins von `abs` (Abstand) oder `factor` (> 1)
     struct Tolerance: Decodable, Hashable { var abs: Double?; var factor: Double? }
 
+    // buckets, terminal, packet, sim (ab App 0.8.0)
+    /// Eimer bei `buckets`
+    struct Bucket: Decodable, Hashable { var id: String; var label: String }
+    /// Element bei `buckets` (im JSON `items`), gehört in den Eimer `bucket`
+    struct BucketItem: Decodable, Hashable { var id: String; var text: String; var bucket: String; var why: String? }
+    /// Befehl zur Auswahl bei `terminal`; genau einer je Turn hat `ok`
+    struct TermOption: Decodable, Hashable {
+        var cmd: String
+        var out: String
+        var ok: Bool
+        var why: String?
+        enum CodingKeys: String, CodingKey { case cmd, out, ok, why }
+        init(cmd: String, out: String = "", ok: Bool = false, why: String? = nil) {
+            self.cmd = cmd; self.out = out; self.ok = ok; self.why = why
+        }
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            cmd = try c.decode(String.self, forKey: .cmd)
+            out = try c.decodeIfPresent(String.self, forKey: .out) ?? ""
+            ok = try c.decodeIfPresent(Bool.self, forKey: .ok) ?? false
+            why = try c.decodeIfPresent(String.self, forKey: .why)
+        }
+    }
+    /// Teilaufgabe bei `terminal`
+    struct Turn: Decodable, Hashable { var task: String; var options: [TermOption]; var after: String? }
+    /// Feld im Raster bei `packet`; `span` Spalten
+    struct PacketField: Decodable, Hashable { var id: String; var label: String; var span: Int; var value: String?; var note: String? }
+    /// Frage bei `packet`: das Feld `answer` antippen
+    struct PacketAsk: Decodable, Hashable { var q: String; var answer: String; var why: String? }
+    /// Regler bei `sim`: Rasten an `values`, Start-Index `start`
+    struct SimControl: Decodable, Hashable { var label: String; var unit: String?; var values: [String]; var start: Int? }
+    /// Messgröße bei `sim`; mit `max` als Balken
+    struct SimMetric: Decodable, Hashable { var id: String; var label: String; var unit: String?; var max: Double? }
+    /// Wert einer Messgröße: Zahl oder Text
+    enum SimValue: Decodable, Hashable {
+        case number(Double)
+        case text(String)
+        init(from d: Decoder) throws {
+            let c = try d.singleValueContainer()
+            if let n = try? c.decode(Double.self) { self = .number(n); return }
+            self = .text(try c.decode(String.self))
+        }
+        var number: Double? { if case let .number(n) = self { return n }; return nil }
+    }
+    /// Zustand bei `sim` für eine Reglerstellung (im JSON ein Eintrag von `states`)
+    struct SimSnapshot: Decodable, Hashable { var values: [String: SimValue]; var text: String? }
+    /// Frage bei `sim`: genau eins von `options` + `answer` oder `pick` (richtige Reglerstellungen)
+    struct SimAsk: Decodable, Hashable { var q: String; var options: [String]?; var answer: String?; var pick: [String]?; var why: String? }
+
     var type: String
     var question: Question?
     var atoms: [String]?
@@ -224,19 +273,40 @@ struct LessonStep: Decodable, Hashable {
     var unit: String?
     var decimals: Int?
     var tolerance: Tolerance?
+    // buckets
+    var buckets: [Bucket]?
+    /// Elemente bei `buckets` (im JSON `items`)
+    var bucketItems: [BucketItem]?
+    // terminal (dazu `lang`, `prompt`)
+    var intro: String?
+    var turns: [Turn]?
+    // packet (dazu `unit`)
+    var name: String?
+    var width: Int?
+    var fields: [PacketField]?
+    var asks: [PacketAsk]?
+    var hide: Bool?
+    // sim
+    var control: SimControl?
+    var metrics: [SimMetric]?
+    var states: [SimSnapshot]?
+    /// Frage bei `sim` (im JSON `ask`)
+    var simAsk: SimAsk?
 
     enum CodingKeys: String, CodingKey {
         case type, question, atoms, title, lead, note, count, sorted, target, start, items, nodes, links, ask, minTaps
         case explain, pairs, address, prefix, min, max, hops
         case lang, code, blanks, tiles, answer, notes, fix, vars, frames, before, after, commands, options
         case actors, messages, fixed, prompt, step, scale, unit, decimals, tolerance
+        case buckets, intro, turns, name, width, fields, asks, hide, control, metrics, states
     }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
         // Die Typen ab 0.7.0 tolerant lesen: Ein kaputter Schritt fällt allein weg (`Steps07.playable`), nicht das ganze Paket
-        let strict = Self.known.contains(type) && !Steps07.types.contains(type)
+        // ebenso die ab 0.8.0 (`Steps08.playable`)
+        let strict = Self.known.contains(type) && !Steps07.types.contains(type) && !Steps08.types.contains(type)
         // Felder bekannter Typen streng lesen; bei unbekannten Typen aus neuerem Inhalt nichts scheitern lassen
         func field<T: Decodable>(_ t: T.Type, _ k: CodingKeys) throws -> T? {
             if strict { return try c.decodeIfPresent(t, forKey: k) }
@@ -262,8 +332,17 @@ struct LessonStep: Decodable, Hashable {
         maxPrefix = try field(Int.self, .max)
         hops = try field([Hop].self, .hops)
         // `items` und `ask` haben je nach Typ eine andere Form
-        if type == "sort" { sortItems = try field([SortItem].self, .items) } else { items = try field([NameItem].self, .items) }
-        if type == "subnet" { subnetAsk = try field(SubnetAsk.self, .ask) } else if type != "stepper" { ask = try field(Ask.self, .ask) }
+        switch type {
+        case "sort": sortItems = try field([SortItem].self, .items)
+        case "buckets": bucketItems = try field([BucketItem].self, .items)
+        default: items = try field([NameItem].self, .items)
+        }
+        switch type {
+        case "subnet": subnetAsk = try field(SubnetAsk.self, .ask)
+        case "sim": simAsk = try field(SimAsk.self, .ask)
+        case "stepper": break
+        default: ask = try field(Ask.self, .ask)
+        }
         lang = try field(String.self, .lang)
         code = try field(String.self, .code)
         blanks = try field([Blank].self, .blanks)
@@ -283,6 +362,17 @@ struct LessonStep: Decodable, Hashable {
         unit = try field(String.self, .unit)
         decimals = try field(Int.self, .decimals)
         tolerance = try field(Tolerance.self, .tolerance)
+        buckets = try field([Bucket].self, .buckets)
+        intro = try field(String.self, .intro)
+        turns = try field([Turn].self, .turns)
+        name = try field(String.self, .name)
+        width = try field(Int.self, .width)
+        fields = try field([PacketField].self, .fields)
+        asks = try field([PacketAsk].self, .asks)
+        hide = try field(Bool.self, .hide)
+        control = try field(SimControl.self, .control)
+        metrics = try field([SimMetric].self, .metrics)
+        states = try field([SimSnapshot].self, .states)
         // `answer`, `options`, `min`, `max`, `start` haben je nach Typ eine andere Form
         switch type {
         case "bugline": bugLine = try field(Int.self, .answer)
@@ -301,7 +391,8 @@ struct LessonStep: Decodable, Hashable {
 
     static let known: Set<String> = ["check", "explore.cardSearch", "explore.doubling", "predict", "name", "quiz", "topology",
                                      "sort", "match", "subnet", "trace",
-                                     "fill", "bugline", "stepper", "gitgraph", "sequence", "estimate"]
+                                     "fill", "bugline", "stepper", "gitgraph", "sequence", "estimate",
+                                     "buckets", "terminal", "packet", "sim"]
 }
 
 struct Lesson: Decodable, Hashable {

@@ -1,6 +1,6 @@
 {
  "section": "demo",
- "version": 3,
+ "version": 4,
  "atoms": [
   {
    "id": "demo-vergleich",
@@ -162,6 +162,65 @@
       }
      ],
      "explain": "M hängt an beiden Spitzen: B von main und C von feature."
+    }
+   ]
+  },
+  {
+   "id": "demo-ttl",
+   "rev": 1,
+   "status": "draft",
+   "source": "ai",
+   "concept": "Die TTL im IP-Kopf zählt bei jedem Router eins herunter; bei 0 wird das Paket verworfen.",
+   "title": "Time to Live",
+   "requires": [],
+   "variants": [
+    {
+     "id": "a",
+     "kind": "recall",
+     "type": "choice",
+     "prompt": "Was passiert mit einem IP-Paket, dessen TTL auf 0 fällt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Der Router verwirft es",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "Der Router setzt sie auf 64",
+       "why": "Dann könnte ein Paket ewig im Kreis laufen."
+      },
+      {
+       "id": "c",
+       "text": "Es läuft trotzdem weiter",
+       "why": "Genau das soll die TTL verhindern."
+      }
+     ],
+     "explain": "Die TTL begrenzt, wie viele Router ein Paket passieren darf. Bei 0 wird es verworfen, meist mit einer ICMP-Meldung an den Absender."
+    },
+    {
+     "id": "b",
+     "kind": "transfer",
+     "type": "choice",
+     "prompt": "Ein Paket startet mit TTL 64 und passiert drei Router. Mit welcher TTL kommt es beim Ziel an?",
+     "options": [
+      {
+       "id": "a",
+       "text": "61",
+       "correct": true
+      },
+      {
+       "id": "b",
+       "text": "64",
+       "why": "Jeder Router zieht 1 ab, die TTL bleibt nicht gleich."
+      },
+      {
+       "id": "c",
+       "text": "67",
+       "why": "Die TTL zählt herunter, nicht hoch."
+      }
+     ],
+     "explain": "64 − 3 = 61: Jeder der drei Router zieht 1 ab."
     }
    ]
   }
@@ -704,6 +763,296 @@
      "type": "quiz",
      "atoms": [
       "demo-merge"
+     ]
+    }
+   ]
+  },
+  {
+   "index": 3,
+   "steps": [
+    {
+     "type": "buckets",
+     "title": "TCP oder UDP?",
+     "lead": "Welches Transportprotokoll nutzt die Anwendung?",
+     "buckets": [
+      {
+       "id": "tcp",
+       "label": "TCP"
+      },
+      {
+       "id": "udp",
+       "label": "UDP"
+      }
+     ],
+     "items": [
+      {
+       "id": "i1",
+       "text": "Videotelefonie",
+       "bucket": "udp",
+       "why": "Ein verspätetes Bild nützt nichts mehr – lieber gleich das nächste."
+      },
+      {
+       "id": "i2",
+       "text": "Datei herunterladen",
+       "bucket": "tcp",
+       "why": "Jedes Byte muss ankommen, sonst ist die Datei kaputt."
+      },
+      {
+       "id": "i3",
+       "text": "E-Mail verschicken (SMTP)",
+       "bucket": "tcp"
+      },
+      {
+       "id": "i4",
+       "text": "SSH-Sitzung",
+       "bucket": "tcp",
+       "why": "Jeder Tastendruck muss vollständig und in der richtigen Reihenfolge ankommen."
+      },
+      {
+       "id": "i5",
+       "text": "Uhrzeit abgleichen (NTP)",
+       "bucket": "udp",
+       "why": "Eine kurze Frage, eine kurze Antwort: NTP nutzt UDP-Port 123."
+      },
+      {
+       "id": "i6",
+       "text": "Kurze DNS-Anfrage",
+       "bucket": "udp",
+       "why": "Normale DNS-Anfragen laufen über UDP-Port 53, erst große Antworten über TCP."
+      }
+     ],
+     "explain": "TCP garantiert Vollständigkeit und Reihenfolge. UDP spart sich das und ist schneller – Verluste muss die Anwendung selbst verkraften."
+    },
+    {
+     "type": "terminal",
+     "title": "Ist der Server erreichbar?",
+     "lead": "Untersuch das Problem Befehl für Befehl.",
+     "lang": "bash",
+     "prompt": "pc:~$",
+     "intro": "Die Webseite intern.example lädt nicht.",
+     "turns": [
+      {
+       "task": "Bekommt der Name überhaupt eine Adresse?",
+       "options": [
+        {
+         "cmd": "dig +short intern.example",
+         "out": "192.0.2.10",
+         "ok": true
+        },
+        {
+         "cmd": "ping -c 2 intern.example",
+         "out": "PING intern.example (192.0.2.10) 56(84) bytes of data.\n64 bytes from 192.0.2.10: icmp_seq=1 ttl=63 time=0.84 ms\n64 bytes from 192.0.2.10: icmp_seq=2 ttl=63 time=0.79 ms\n\n--- intern.example ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1001ms\nrtt min/avg/max/mdev = 0.790/0.815/0.840/0.025 ms",
+         "why": "Zeigt die Adresse auch, prüft aber zwei Dinge auf einmal – und ICMP darf gesperrt sein."
+        },
+        {
+         "cmd": "ip addr show eth0",
+         "out": "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000\n    link/ether 02:00:00:00:00:14 brd ff:ff:ff:ff:ff:ff\n    inet 192.0.2.20/24 brd 192.0.2.255 scope global eth0",
+         "why": "Zeigt nur die Adresse des eigenen Rechners."
+        }
+       ],
+       "after": "DNS funktioniert: intern.example ist 192.0.2.10."
+      },
+      {
+       "task": "Antwortet der Webserver auf Port 443?",
+       "options": [
+        {
+         "cmd": "nc -zv 192.0.2.10 443",
+         "out": "nc: connect to 192.0.2.10 port 443 (tcp) failed: Connection refused",
+         "ok": true
+        },
+        {
+         "cmd": "traceroute 192.0.2.10",
+         "out": "traceroute to 192.0.2.10 (192.0.2.10), 30 hops max, 60 byte packets\n 1  192.0.2.10 (192.0.2.10)  0.512 ms  0.488 ms  0.471 ms",
+         "why": "Zeigt den Weg zum Rechner, nicht ob der Dienst läuft."
+        }
+       ],
+       "after": "Der Rechner antwortet, aber auf Port 443 lauscht nichts."
+      }
+     ],
+     "explain": "Schicht für Schicht: Name → Erreichbarkeit → Dienst. „Connection refused“ heißt: Der Rechner ist da, aber auf dem Port läuft kein Dienst."
+    },
+    {
+     "type": "packet",
+     "title": "Der IPv4-Kopf",
+     "lead": "Jede Zeile sind 32 Bit. Das Paket ist ein TCP-Verbindungsaufbau.",
+     "name": "IPv4-Kopf",
+     "width": 32,
+     "unit": "Bit",
+     "fields": [
+      {
+       "id": "ver",
+       "label": "Version",
+       "span": 4,
+       "value": "4"
+      },
+      {
+       "id": "ihl",
+       "label": "IHL",
+       "span": 4,
+       "value": "5",
+       "note": "Länge des Kopfs in 32-Bit-Wörtern: 5 × 4 Byte = 20 Byte."
+      },
+      {
+       "id": "tos",
+       "label": "DSCP/ECN",
+       "span": 8,
+       "value": "0"
+      },
+      {
+       "id": "len",
+       "label": "Gesamtlänge",
+       "span": 16,
+       "value": "60",
+       "note": "Kopf und Nutzdaten zusammen, in Byte."
+      },
+      {
+       "id": "ident",
+       "label": "Identifikation",
+       "span": 16,
+       "note": "Hält die Teile eines zerlegten Pakets zusammen."
+      },
+      {
+       "id": "flags",
+       "label": "Flags",
+       "span": 3,
+       "value": "DF",
+       "note": "DF: nicht zerlegen (Don't Fragment)."
+      },
+      {
+       "id": "frag",
+       "label": "Fragment-Offset",
+       "span": 13,
+       "value": "0"
+      },
+      {
+       "id": "ttl",
+       "label": "TTL",
+       "span": 8,
+       "value": "64",
+       "note": "Time to Live: Jeder Router zieht 1 ab."
+      },
+      {
+       "id": "proto",
+       "label": "Protokoll",
+       "span": 8,
+       "value": "6",
+       "note": "Welches Protokoll in den Nutzdaten steckt: 6 ist TCP, 17 UDP."
+      },
+      {
+       "id": "csum",
+       "label": "Prüfsumme",
+       "span": 16,
+       "note": "Prüft nur den Kopf. Jeder Router rechnet sie neu, weil sich die TTL ändert."
+      },
+      {
+       "id": "src",
+       "label": "Quelladresse",
+       "span": 32,
+       "value": "192.0.2.10"
+      },
+      {
+       "id": "dst",
+       "label": "Zieladresse",
+       "span": 32,
+       "value": "198.51.100.7"
+      }
+     ],
+     "asks": [
+      {
+       "q": "Welches Feld verhindert, dass ein Paket ewig im Kreis läuft?",
+       "answer": "ttl",
+       "why": "Jeder Router zieht 1 ab, bei 0 wird das Paket verworfen."
+      },
+      {
+       "q": "Woran erkennt der Empfänger, dass TCP in den Nutzdaten steckt?",
+       "answer": "proto",
+       "why": "Protokoll 6 heißt TCP, 17 hieße UDP."
+      },
+      {
+       "q": "Wo steht, wer das Paket geschickt hat?",
+       "answer": "src"
+      }
+     ],
+     "hide": false,
+     "explain": "Router lesen nur den Kopf – vor allem Zieladresse und TTL. Die Nutzdaten dahinter bleiben unberührt."
+    },
+    {
+     "type": "sim",
+     "title": "Wenn Pakete verloren gehen",
+     "lead": "Eine TCP-Verbindung über eine 100-Mbit/s-Leitung mit 20 ms Umlaufzeit. Dreh am Paketverlust.",
+     "control": {
+      "label": "Paketverlust",
+      "unit": "%",
+      "values": [
+       "0",
+       "0,01",
+       "0,1",
+       "1",
+       "5"
+      ],
+      "start": 0
+     },
+     "metrics": [
+      {
+       "id": "tp",
+       "label": "Durchsatz",
+       "unit": "Mbit/s",
+       "max": 100
+      },
+      {
+       "id": "lost",
+       "label": "Verlorene Pakete",
+       "unit": "pro s"
+      }
+     ],
+     "states": [
+      {
+       "values": {
+        "tp": 94,
+        "lost": 0
+       },
+       "text": "Ohne Verlust begrenzt nur die Leitung: 100 Mbit/s abzüglich der Kopfdaten."
+      },
+      {
+       "values": {
+        "tp": 71,
+        "lost": 0.6
+       },
+       "text": "Schon ein Verlust auf 10 000 Pakete kostet ein Viertel."
+      },
+      {
+       "values": {
+        "tp": 23,
+        "lost": 2
+       }
+      },
+      {
+       "values": {
+        "tp": 7,
+        "lost": 6
+       },
+       "text": "Jeder Verlust halbiert das Sendefenster – bei 1 % passiert das ständig."
+      },
+      {
+       "values": {
+        "tp": 3,
+        "lost": 13
+       }
+      }
+     ],
+     "ask": {
+      "q": "Bei welchem Verlust sinkt der Durchsatz zum ersten Mal unter ein Zehntel der Leitung?",
+      "pick": [
+       "1"
+      ],
+      "why": "Bei 1 % bleiben rund 7 Mbit/s: TCP hält jeden Verlust für Stau und bremst."
+     },
+     "explain": "Nach der Mathis-Formel sinkt der TCP-Durchsatz mit 1/√Verlust: hundertmal mehr Verlust, ein Zehntel Durchsatz. Gerundete Werte für 1460 Byte pro Segment und 20 ms Umlaufzeit."
+    },
+    {
+     "type": "quiz",
+     "atoms": [
+      "demo-ttl"
      ]
     }
    ]
