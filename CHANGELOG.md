@@ -6,6 +6,7 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 ## [Unveröffentlicht]
 
 ### Behoben
+- In Kursen führt Wischen vom linken Bildschirmrand wieder zurück zur vorigen Seite (Pfad, Lernpfade). Die ausgeblendete Navigationsleiste hatte die Geste abgeschaltet.
 - Der Ring in der Wortmarke ist so groß wie das „o“ der Schrift und sitzt auf der Grundlinie.
 
 ## [0.5.0] – 2026-11-29
