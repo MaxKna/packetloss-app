@@ -3,7 +3,7 @@ import Foundation
 #if DEBUG
 /// Nur in Debug-Builds: Startargumente für Simulator-Screenshots (.github/workflows/screenshots.yml).
 ///
-///     -plScreen today|courses|path|section|memory|settings|lesson
+///     -plScreen today|courses|path|section|memory|settings|lesson|showcase
 ///     -plSection <id>   Abschnitt für section/lesson (Standard: erster Abschnitt des ersten Pfads)
 ///     -plLesson <n>     Lektion (Standard 0)
 ///     -plStep <n>       Schritt der Lektion (Standard 0)
@@ -33,6 +33,11 @@ enum ScreenshotHook {
                 S.select(d.integer(forKey: "plAnswer"))
                 S.check()
             }
+        case "showcase":
+            E.startShowcase()
+            guard let S = E.session else { return }
+            S.i = min(d.integer(forKey: "plStep"), max(0, S.steps.count - 1))
+            S.initStep()
         default: E.tab = .today
         }
     }

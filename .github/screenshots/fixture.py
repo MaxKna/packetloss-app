@@ -98,6 +98,9 @@ def lesson_steps(sid, i, atoms):
     return steps
 
 
+SAMPLE = os.path.join(os.path.dirname(__file__), "..", "..", "Kernel", "Resources", "Content.bundle", "sample")
+
+
 def main(out):
     out = os.path.join(out, "screens")
     os.makedirs(out, exist_ok=True)
@@ -117,12 +120,21 @@ def main(out):
         with open(os.path.join(out, f"{sid}.json"), "w") as f:
             json.dump(pack, f, ensure_ascii=False, indent=1)
         packs.append({"section": sid, "file": f"{sid}.json", "version": 1})
+    # Der Abschnitt aus dem Beispielpaket bringt je ein Beispiel der neueren Schritttypen mit (Rundgang)
+    with open(os.path.join(SAMPLE, "manifest.json")) as f:
+        sample = json.load(f)
+    for ref in sample["packs"]:
+        with open(os.path.join(SAMPLE, ref["file"])) as src, open(os.path.join(out, ref["file"]), "w") as dst:
+            dst.write(src.read())
+    sections += sample["sections"]
+    packs += sample["packs"]
     manifest = {
         "format": 2, "id": "screens", "version": 1,
         "paths": [{"id": i, "name": nm, "short": sh, "color": c, "art": a, "desc": d, "sections": s}
-                  for i, nm, sh, c, a, d, s in PATHS],
+                  for i, nm, sh, c, a, d, s in PATHS] + sample["paths"],
         "sections": sections,
-        "langs": [{"id": "py", "name": "Python"}],
+        "langs": sample.get("langs") or [{"id": "py", "name": "Python"}],
+        "code": sample.get("code") or {},
         "packs": packs,
     }
     with open(os.path.join(out, "manifest.json"), "w") as f:
