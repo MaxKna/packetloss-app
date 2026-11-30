@@ -17,9 +17,12 @@ const errors = [], warn = [];
 const err = (where, msg) => errors.push(`${where}: ${msg}`);
 
 const STEP_TYPES = new Set(['check', 'explore.cardSearch', 'explore.doubling', 'predict', 'name', 'quiz', 'topology',
-  'sort', 'match', 'subnet', 'trace']);
+  'sort', 'match', 'subnet', 'trace', 'fill', 'bugline', 'stepper', 'gitgraph', 'sequence', 'estimate']);
 // Diese Typen kennt die App erst ab 0.5.0; ältere überspringen sie, dann fehlen Erklärungen
 const STEPS_050 = new Set(['sort', 'match', 'subnet', 'trace']);
+// … und diese erst ab 0.7.0
+const STEPS_070 = new Set(['fill', 'bugline', 'stepper', 'gitgraph', 'sequence', 'estimate']);
+const LANGS = new Set(['pseudo', 'py', 'js', 'java', 'ts', 'go', 'cs', 'sql', 'bash', 'text', 'yaml', 'http', 'hl7']);
 const semver = v => (v || '0.0.0').split('.').map(Number);
 const atLeast = (v, min) => { const a = semver(v), b = semver(min); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -170,7 +173,241 @@ function checkStep050(w, st) {
   }
 }
 
-let uses050 = null;
+// fill, bugline, stepper, gitgraph, sequence, estimate (ab App 0.7.0, siehe docs/inhaltsformat.md)
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const list = v => Array.isArray(v) ? v : [];
+const dupes = xs => xs.length !== new Set(xs).size;
+const between = (w, label, n, lo, hi) => { if (n < lo || n > hi) err(w, `${label}: ${lo} bis ${hi} nötig, gefunden ${n}`); };
+// Zeilenzahl des Codes, 0 wenn er fehlt oder leer ist
+function codeLines(w, code, lo, hi) {
+  if (!str(code)) { err(w, 'code fehlt'); return 0; }
+  const n = code.split('\n').length;
+  between(w, 'code-Zeilen', n, lo, hi);
+  return n;
+}
+const lineIn = (n, max) => Number.isInteger(n) && n >= 1 && n <= max;
+
+// Ein Git-Graph: Commits in zeitlicher Reihenfolge, Etiketten, HEAD
+function checkGraph(w, g) {
+  if (!isObj(g)) return err(w, 'Graph fehlt');
+  const commits = list(g.commits), seen = new Set();
+  between(w, 'commits', commits.length, 1, 10);
+  for (const c of commits) {
+    if (!isObj(c) || !str(c.id)) { err(w, 'jeder Commit braucht eine id'); continue; }
+    const cw = `${w} commit ${c.id}`;
+    if (c.id.length > 4) err(cw, 'id höchstens 4 Zeichen');
+    if (seen.has(c.id)) err(cw, 'id doppelt');
+    if (!str(c.lane)) err(cw, 'lane fehlt');
+    noTicks(cw, 'lane', c.lane);
+    if (c.parents !== undefined && !Array.isArray(c.parents)) err(cw, 'parents muss eine Liste sein');
+    const ps = list(c.parents);
+    if (ps.length > 2) err(cw, `höchstens 2 parents, gefunden ${ps.length}`);
+    if (dupes(ps)) err(cw, 'parents doppelt');
+    for (const p of ps) if (!seen.has(p)) err(cw, `Elter ${p} fehlt oder steht nicht vorher`);
+    if (c.msg !== undefined && !str(c.msg)) err(cw, 'msg ist leer');
+    if (typeof c.msg === 'string' && c.msg.length > 20) err(cw, `msg höchstens 20 Zeichen, hat ${c.msg.length}`);
+    noTicks(cw, 'msg', c.msg);
+    seen.add(c.id);
+  }
+  if (g.refs !== undefined && !isObj(g.refs)) err(w, 'refs muss ein Objekt Branch → Commit sein');
+  const refs = isObj(g.refs) ? g.refs : {};
+  for (const [b, c] of Object.entries(refs)) {
+    noTicks(w, `Branch ${b}`, b);
+    if (!seen.has(c)) err(w, `refs: ${b} zeigt auf ${c}, den Commit gibt es nicht`);
+  }
+  if (!str(g.head)) err(w, 'head fehlt');
+  else if (!(g.head in refs) && !seen.has(g.head)) err(w, `head ${g.head} ist weder ein Branch aus refs noch ein Commit`);
+}
+
+function checkStep070(w, st) {
+  if (!str(st.title)) err(w, 'title fehlt');
+  if (!str(st.lead)) err(w, 'lead fehlt');
+  if (st.note !== undefined && !str(st.note)) err(w, 'note ist leer');
+  if (!str(st.explain)) err(w, 'explain fehlt');
+  for (const k of ['title', 'lead', 'note', 'explain']) noTicks(w, k, st[k]);
+  if (st.lang !== undefined && !LANGS.has(st.lang)) err(w, `lang ${st.lang} unbekannt (erlaubt: ${[...LANGS].join(', ')})`);
+
+  if (st.type === 'fill') {
+    const n = codeLines(w, st.code, 1, 15);
+    const holes = n ? [...st.code.matchAll(/\{\{(.*?)\}\}/g)].map(m => m[1]) : [];
+    for (const h of holes) if (!/^[a-z0-9]+$/.test(h)) err(w, `Lücke {{${h}}}: id nur aus a–z, 0–9`);
+    for (const h of new Set(holes)) if (holes.filter(x => x === h).length > 1) err(w, `Lücke {{${h}}} steht mehrfach im Code`);
+    const ids = new Set(holes);
+    if (n) between(w, 'Lücken', ids.size, 1, 5);
+    const blanks = list(st.blanks);
+    for (const b of blanks) {
+      if (!isObj(b) || !str(b.id) || !str(b.answer)) { err(w, 'jede Lücke in blanks braucht id und answer'); continue; }
+      if (n && !ids.has(b.id)) err(w, `blanks: {{${b.id}}} steht nicht im Code`);
+      if (b.hint !== undefined && !str(b.hint)) err(w, `blanks ${b.id}: hint ist leer`);
+      noTicks(w, `blanks ${b.id} hint`, b.hint);
+    }
+    const bids = blanks.filter(isObj).map(b => b.id);
+    if (dupes(bids)) err(w, 'blanks-IDs doppelt');
+    for (const h of ids) if (!bids.includes(h)) err(w, `Lücke {{${h}}} fehlt in blanks`);
+    const tiles = list(st.tiles);
+    between(w, 'tiles', tiles.length, 3, 8);
+    if (tiles.some(t => !str(t))) err(w, 'jede Kachel braucht Text');
+    if (dupes(tiles)) err(w, 'Kacheln doppelt');
+    const answers = new Set(blanks.filter(isObj).map(b => b.answer));
+    for (const a of answers) if (str(a) && !tiles.includes(a)) err(w, `Antwort ${a} fehlt unter tiles`);
+    if (tiles.length && tiles.every(t => answers.has(t))) err(w, 'mindestens eine Kachel darf keine Antwort sein');
+  }
+
+  if (st.type === 'bugline') {
+    const n = codeLines(w, st.code, 2, 15);
+    if (n && !lineIn(st.answer, n)) err(w, `answer ${st.answer} ist keine Zeile 1 bis ${n}`);
+    if (st.notes === undefined) warn.push(`${w}: bugline ohne notes, falsche Zeilen zeigen nur „Diese Zeile ist in Ordnung.“`);
+    else if (!isObj(st.notes)) err(w, 'notes muss ein Objekt Zeilennummer → Text sein');
+    else for (const [k, v] of Object.entries(st.notes)) {
+      if (!/^[1-9]\d*$/.test(k) || (n && +k > n)) err(w, `notes: ${k} ist keine Zeile 1 bis ${n}`);
+      if (!str(v)) err(w, `notes ${k} ist leer`);
+      noTicks(w, `notes ${k}`, v);
+    }
+    if (st.fix !== undefined && !str(st.fix)) err(w, 'fix ist leer');
+  }
+
+  if (st.type === 'stepper') {
+    const n = st.code === undefined ? 0 : codeLines(w, st.code, 1, 15);
+    const vars = list(st.vars);
+    between(w, 'vars', vars.length, 1, 5);
+    if (vars.some(v => !str(v))) err(w, 'jede Variable in vars braucht einen Namen');
+    if (dupes(vars)) err(w, 'vars doppelt');
+    for (const v of vars) noTicks(w, `vars ${v}`, v);
+    const frames = list(st.frames);
+    between(w, 'frames', frames.length, 2, 12);
+    let asks = 0;
+    frames.forEach((f, j) => {
+      const fw = `${w} frame ${j + 1}`;
+      if (!isObj(f)) return err(fw, 'Frame ist kein Objekt');
+      if (st.code !== undefined) { if (n && !lineIn(f.line, n)) err(fw, `line ${f.line} ist keine Zeile 1 bis ${n}`); }
+      else if (f.line !== undefined) err(fw, 'line ohne code');
+      const vals = isObj(f.values) ? f.values : null;
+      if (!vals) err(fw, 'values fehlt');
+      else {
+        for (const v of vars) if (typeof vals[v] !== 'string') err(fw, `values.${v} fehlt (Text, „–“ für noch nicht belegt)`);
+        for (const k of Object.keys(vals)) if (!vars.includes(k)) err(fw, `values.${k} steht nicht in vars`);
+      }
+      if (f.text !== undefined && !str(f.text)) err(fw, 'text ist leer');
+      noTicks(fw, 'text', f.text);
+      if (f.stack !== undefined) {
+        if (!Array.isArray(f.stack) || f.stack.some(x => !str(x))) err(fw, 'stack muss eine Liste von Texten sein');
+        else for (const x of f.stack) noTicks(fw, 'stack', x);
+      }
+      if (f.ask === undefined) return;
+      asks++;
+      const a = f.ask;
+      if (!isObj(a)) return err(fw, 'ask ist kein Objekt');
+      if (!vars.includes(a.var)) err(fw, `ask.var ${a.var} steht nicht in vars`);
+      const o = list(a.options);
+      between(fw, 'ask.options', o.length, 2, 4);
+      if (o.some(x => !str(x))) err(fw, 'jede Option in ask.options braucht Text');
+      if (dupes(o)) err(fw, 'ask.options doppelt');
+      if (!o.includes(a.answer)) err(fw, `ask.answer ${a.answer} steht nicht unter ask.options`);
+      if (vals && vars.includes(a.var) && a.answer !== vals[a.var]) err(fw, `ask.answer ${a.answer} ist nicht der Wert von ${a.var} (${vals[a.var]})`);
+      if (a.why !== undefined && !str(a.why)) err(fw, 'ask.why ist leer');
+      noTicks(fw, 'ask.why', a.why);
+    });
+    if (!asks) err(w, 'stepper braucht mindestens einen Frame mit ask');
+  }
+
+  if (st.type === 'gitgraph') {
+    checkGraph(`${w} before`, st.before);
+    const cmds = list(st.commands);
+    between(w, 'commands', cmds.length, 1, 4);
+    if (cmds.some(c => !str(c))) err(w, 'jede Zeile in commands braucht Text');
+    if (st.options === undefined) {
+      if (st.after === undefined) err(w, 'ohne options ist after Pflicht');
+      else checkGraph(`${w} after`, st.after);
+      if (st.answer !== undefined) err(w, 'answer ohne options');
+    } else {
+      if (st.after !== undefined) err(w, 'after und options schließen sich aus');
+      const o = list(st.options);
+      between(w, 'options', o.length, 2, 4);
+      for (const x of o) {
+        if (!isObj(x) || !str(x.id)) { err(w, 'jede Option braucht eine id'); continue; }
+        checkGraph(`${w} option ${x.id}`, x.graph);
+        if (x.why !== undefined && !str(x.why)) err(w, `option ${x.id}: why ist leer`);
+        noTicks(w, `option ${x.id} why`, x.why);
+        if (x.id === st.answer && x.why !== undefined) err(w, `„why“ nur an falschen Optionen (${x.id})`);
+        if (x.id !== st.answer && x.why === undefined) warn.push(`${w}: falsche Option ${x.id} ohne why`);
+      }
+      const ids = o.filter(isObj).map(x => x.id);
+      if (dupes(ids)) err(w, 'Options-IDs doppelt');
+      if (!ids.includes(st.answer)) err(w, `answer ${st.answer} ist keine Option`);
+    }
+  }
+
+  if (st.type === 'sequence') {
+    const actors = list(st.actors);
+    between(w, 'actors', actors.length, 2, 4);
+    for (const a of actors) {
+      if (!isObj(a) || !str(a.id) || !str(a.label)) { err(w, 'jeder Akteur braucht id und label'); continue; }
+      if (a.label.length > 14) err(w, `Akteur ${a.id}: label höchstens 14 Zeichen, hat ${a.label.length}`);
+      noTicks(w, `Akteur ${a.id} label`, a.label);
+    }
+    const aids = new Set(actors.filter(isObj).map(a => a.id));
+    if (aids.size !== actors.length) err(w, 'Akteur-IDs doppelt');
+    const msgs = list(st.messages);
+    between(w, 'messages', msgs.length, 3, 8);
+    for (const m of msgs) {
+      if (!isObj(m) || !str(m.id) || !str(m.text)) { err(w, 'jede Nachricht braucht id und text'); continue; }
+      if (!aids.has(m.from) || !aids.has(m.to)) err(w, `Nachricht ${m.id}: Akteur ${aids.has(m.from) ? m.to : m.from} fehlt`);
+      else if (m.from === m.to) err(w, `Nachricht ${m.id}: from und to sind gleich`);
+      if (m.text.length > 40) err(w, `Nachricht ${m.id}: text höchstens 40 Zeichen, hat ${m.text.length}`);
+      noTicks(w, `Nachricht ${m.id}`, m.text);
+    }
+    const mids = msgs.filter(isObj).map(m => m.id);
+    if (dupes(mids)) err(w, 'Nachrichten-IDs doppelt');
+    if (st.fixed !== undefined) {
+      const fx = list(st.fixed);
+      if (!Array.isArray(st.fixed)) err(w, 'fixed muss eine Liste sein');
+      for (const f of fx) if (!mids.includes(f)) err(w, `fixed: Nachricht ${f} fehlt`);
+      if (dupes(fx)) err(w, 'fixed doppelt');
+      if (msgs.length && new Set(fx).size >= msgs.length) err(w, 'fixed darf nicht alle Nachrichten enthalten');
+    }
+  }
+
+  if (st.type === 'estimate') {
+    const num = v => typeof v === 'number' && Number.isFinite(v);
+    for (const k of ['prompt', 'unit']) {
+      if (st[k] !== undefined && !str(st[k])) err(w, `${k} ist leer`);
+      noTicks(w, k, st[k]);
+    }
+    const scale = st.scale ?? 'lin';
+    if (!['lin', 'log'].includes(scale)) err(w, `scale ${st.scale} unbekannt (lin oder log)`);
+    const { min, max, answer } = st;
+    for (const [k, v] of [['min', min], ['max', max], ['answer', answer]]) if (!num(v)) err(w, `${k} muss eine Zahl sein`);
+    const okNums = num(min) && num(max) && num(answer);
+    if (okNums && !(min < answer && answer < max)) err(w, `es muss gelten min (${min}) < answer (${answer}) < max (${max})`);
+    if (scale === 'log' && num(min) && min <= 0) err(w, 'bei scale log muss min größer als 0 sein');
+    const t = st.tolerance;
+    let lo, hi;
+    if (!isObj(t) || ('abs' in t) === ('factor' in t)) err(w, 'tolerance braucht genau eins von abs und factor');
+    else if ('abs' in t) {
+      if (!num(t.abs) || t.abs < 0) err(w, 'tolerance.abs muss eine Zahl ≥ 0 sein');
+      else if (num(answer)) [lo, hi] = [answer - t.abs, answer + t.abs];
+    } else {
+      if (!num(t.factor) || t.factor <= 1) err(w, 'tolerance.factor muss größer als 1 sein');
+      else if (num(answer)) [lo, hi] = [answer / t.factor, answer * t.factor];
+    }
+    // Fenster auf den Reglerweg beschnitten, bei log in Logarithmen gemessen
+    const logOk = scale !== 'log' || (num(min) && min > 0);
+    if (lo !== undefined && okNums && min < max && logOk) {
+      const f = scale === 'log' ? Math.log : x => x;
+      lo = Math.max(lo, min); hi = Math.min(hi, max);
+      const share = (f(hi) - f(lo)) / (f(max) - f(min));
+      if (share > 1 / 3 + 1e-9) err(w, `Toleranzfenster deckt ${Math.round(share * 100)} % des Reglerwegs ab, höchstens ein Drittel`);
+    }
+    if (st.start !== undefined && !(num(st.start) && num(min) && num(max) && st.start >= min && st.start <= max)) err(w, `start ${st.start} liegt nicht zwischen min und max`);
+    if (st.step !== undefined) {
+      if (scale === 'log') err(w, 'step gibt es nur bei scale lin');
+      else if (!num(st.step) || st.step <= 0) err(w, 'step muss größer als 0 sein');
+    }
+    if (st.decimals !== undefined && !(Number.isInteger(st.decimals) && st.decimals >= 0 && st.decimals <= 2)) err(w, 'decimals muss 0, 1 oder 2 sein');
+  }
+}
+
+let uses050 = null, uses070 = null;
 const allAtoms = new Map();
 for (const ref of manifest.packs) {
   const file = path.join(dir, ref.file);
@@ -232,6 +469,10 @@ for (const ref of manifest.packs) {
         uses050 = uses050 || w;
         checkStep050(w, st);
       }
+      if (STEPS_070.has(st.type)) {
+        uses070 = uses070 || w;
+        checkStep070(w, st);
+      }
       if (st.type === 'quiz') for (const a of st.atoms || []) {
         // Regel: nur abfragen, was die Lektion selbst vermittelt, also nur Atome aus diesem Paket
         if (!local.has(a)) err(w, `Atom ${a} gehört nicht zu diesem Abschnitt`);
@@ -250,6 +491,8 @@ for (const ref of manifest.packs) {
 
 if (uses050 && !atLeast(manifest.minApp, '0.5.0'))
   err('manifest', `minApp muss mindestens 0.5.0 sein, ${uses050} nutzt einen Schritttyp ab App 0.5.0`);
+if (uses070 && !atLeast(manifest.minApp, '0.7.0'))
+  err('manifest', `minApp muss mindestens 0.7.0 sein, ${uses070} nutzt einen Schritttyp ab App 0.7.0`);
 
 // Add-ons: Pfad und Abschnitte müssen existieren, Add-on-Abschnitte gehören zu keinem Pfad direkt
 const corePaths = new Map([...[...depPaths].map(([id, sections]) => [id, { id, sections }]), ...manifest.paths.map(p => [p.id, p])]);
