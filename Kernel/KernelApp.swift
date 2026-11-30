@@ -113,8 +113,8 @@ struct TopBar: View {
                 HStack(spacing: 14) {
                     HStack(spacing: 4) {
                         Image(systemName: "flame").font(.system(size: 12, weight: .semibold))
-                        Text("\(st)").font(.mono(12, .semibold)).foregroundStyle(st > 0 ? K.warn : K.ink)
-                        Text("d").font(.mono(12))
+                        Text("\(st)").font(.code(.footnote, .semibold)).foregroundStyle(st > 0 ? K.warn : K.ink)
+                        Text("d").font(.code(.footnote))
                     }
                     .foregroundStyle(st > 0 ? K.warn : K.muted)
                     HStack(spacing: 5) {
@@ -125,13 +125,13 @@ struct TopBar: View {
                             }
                         }
                         .frame(width: 34, height: 4)
-                        Text("\(min(x, Engine.goal))").font(.mono(12, .semibold)).foregroundStyle(K.ink)
-                        Text("/\(Engine.goal) xp").font(.mono(12)).foregroundStyle(K.muted)
+                        Text("\(min(x, Engine.goal))").font(.code(.footnote, .semibold)).foregroundStyle(K.ink)
+                        Text("/\(Engine.goal) xp").font(.code(.footnote)).foregroundStyle(K.muted)
                     }
                     .fixedSize()
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Tagesziel: \(x) von \(Engine.goal) XP")
-                    if showDebug { DebugMenu() }
+                    if showDebug && E.demoMode { DebugMenu() }
                 }
             }
             .padding(.horizontal, K.gutter)

@@ -15,13 +15,13 @@ struct TopologyView: View {
         let withInfo = nodes.filter { $0.info != nil }
         Tag2(text: "entdecken · netzplan", color: color)
         if let t = step.title { H2(t) }
-        if let l = step.lead { Text(l).font(.sans(15)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+        if let l = step.lead { Text(l).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
 
         HStack {
-            Text(asking ? "frage" : "tippe die geräte an").font(.mono(12)).foregroundStyle(K.muted)
+            Text(asking ? "frage" : "tippe die geräte an").font(.code(.footnote)).foregroundStyle(K.muted)
             Spacer()
             Text("\(S.tapped.intersection(withInfo.map(\.id)).count)/\(min(step.minTaps ?? withInfo.count, withInfo.count)) erkundet")
-                .font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+                .font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
 
         diagram
@@ -69,8 +69,8 @@ struct TopologyView: View {
         HStack(alignment: .top, spacing: 12) {
             DeviceGlyph(kind: n.kind, color: K.ink, accent: color).frame(width: 54, height: 36)
             VStack(alignment: .leading, spacing: 4) {
-                Text(n.label).font(.sans(15, .semibold))
-                Text(Inline.render(info)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(n.label).font(.ui(.body, .semibold))
+                Text(Inline.render(info)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
@@ -83,17 +83,17 @@ struct TopologyView: View {
             let ok = pick == ask.answer
             VStack(alignment: .leading, spacing: 6) {
                 Text(ok ? "✓ richtig" : "✗ nicht ganz · gemeint ist \(node(ask.answer)?.label ?? ask.answer)")
-                    .font(.mono(13, .semibold)).foregroundStyle(ok ? K.ok : K.bad)
-                if let e = ask.explain { Text(Inline.render(e)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                    .font(.code(.callout, .semibold)).foregroundStyle(ok ? K.ok : K.bad)
+                if let e = ask.explain { Text(Inline.render(e)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(ok ? K.okSoft : K.badSoft, in: RoundedRectangle(cornerRadius: 10))
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("frage").font(.mono(12)).foregroundStyle(color)
-                Text(ask.prompt).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text("Tippe das Gerät im Plan an.").font(.sans(13)).foregroundStyle(K.muted)
+                Text("frage").font(.code(.footnote)).foregroundStyle(color)
+                Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text("Tippe das Gerät im Plan an.").font(.ui(.callout)).foregroundStyle(K.muted)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,7 +141,7 @@ struct NetPlan<N: View>: View {
                         if let label = l.label {
                             // Beschriftung mittig auf der Linie, mit Hintergrund, damit sie lesbar bleibt
                             let mid = CGPoint(x: (pt(a).x + pt(b).x) / 2, y: (pt(a).y + pt(b).y) / 2)
-                            let t = ctx.resolve(Text(label).font(.mono(9.5)).foregroundColor(K.muted))
+                            let t = ctx.resolve(Text(label).font(.diagram(10.5)).foregroundColor(K.muted))
                             let sz = t.measure(in: CGSize(width: 200, height: 40))
                             let box = CGRect(x: mid.x - sz.width / 2 - 3, y: mid.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2)
                             ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(K.surface))
@@ -189,7 +189,7 @@ struct NodeBox: View {
                 .padding(4)
                 .background(fill, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ring, lineWidth: thick ? 2 : 1))
-            Text(node.label).font(.mono(9.5, .medium)).foregroundStyle(K.ink2).lineLimit(1).fixedSize()
+            Text(node.label).font(.diagram(11, .medium)).foregroundStyle(K.ink2).lineLimit(1).fixedSize()
                 .padding(.horizontal, 3)
                 .background(K.surface, in: RoundedRectangle(cornerRadius: 3))
         }

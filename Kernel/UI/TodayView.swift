@@ -1,32 +1,55 @@
 import SwiftUI
 
-/// Tab „Heute“: nur, was heute zu tun ist, als verzweigter Git-Graph.
+/// Tab „Heute“: oben, was als Nächstes dran ist, darunter der Tag als verzweigter Git-Graph.
 struct TodayView: View {
     @Environment(Engine.self) private var E
 
     var body: some View {
+        let B = E.todayPlan()
+        let open = B.flatMap { b in b.tasks.filter { !$0.done && !$0.locked }.map { (branch: b, task: $0) } }
         TabPage {
-            VStack(alignment: .leading, spacing: 10) {
-                Label2(text: "heute · git log --graph")
-                GitGraph()
-                budget
+            header(B, open: open.map(\.task))
+            if let next = open.first { NextUp(branch: next.branch, task: next.task) }
+            if !B.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label2(text: "Dein Tag")
+                    GitGraph()
+                    budget
+                }
             }
             running
-            HStack {
-                Text("demo · simulierter ").font(.mono(11.5)).foregroundStyle(K.faint)
-                + Text("tag \(E.day + 1)").font(.mono(11.5, .medium)).foregroundStyle(K.muted)
-                Spacer()
-                MonoLink(text: "tag vorspulen →") { E.advanceDay() }
+            if E.demoMode {
+                HStack {
+                    Text("Demo · simulierter Tag \(E.day + 1)").font(.ui(.footnote)).foregroundStyle(K.muted)
+                    Spacer()
+                    MonoLink(text: "Tag vorspulen →") { E.advanceDay() }
+                }
             }
+        }
+    }
+
+    /// Titel und eine Zeile Überblick
+    func header(_ B: [TodayBranch], open: [TodayTask]) -> some View {
+        let reviews = open.filter { $0.kind == .review }.count, lessons = open.count - reviews
+        let allDone = !B.isEmpty && open.isEmpty
+        var parts: [String] = []
+        if reviews > 0 { parts.append(reviews == 1 ? "1 Wiederholung" : "\(reviews) Wiederholungen") }
+        if lessons > 0 { parts.append(lessons == 1 ? "1 Lektion" : "\(lessons) Lektionen") }
+        let line = allDone ? "Alles erledigt. Bis morgen!"
+            : !parts.isEmpty ? parts.joined(separator: " und ") + " offen"
+            : E.nextDueIn.map { "Nichts fällig. Nächste Wiederholung in \(Fmt.days($0))." }
+                ?? "Starte einen Abschnitt im Tab Kurse."
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Heute").font(.ui(.largeTitle, .semibold)).tracking(-0.5)
+            Text(line).font(.ui(.body)).foregroundStyle(K.ink2)
         }
     }
 
     /// Tagesbudget für neue Atome, dezent
     var budget: some View {
         let n = E.newToday
-        return (Text("neu heute ").font(.mono(11.5)).foregroundStyle(K.faint)
-            + Text(E.demoMode ? "\(n)" : "\(n)/\(E.newBudget)").font(.mono(11.5, .medium)).foregroundStyle(K.muted)
-            + Text(E.demoMode ? " · demo" : "").font(.mono(11.5)).foregroundStyle(K.faint))
+        return Text(E.demoMode ? "Neu heute: \(n) · Demo-Modus" : "Neu heute: \(n) von \(E.newBudget)")
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
             .accessibilityLabel(E.demoMode ? "Neu heute: \(n), Demo-Modus" : "Neu heute: \(n) von \(E.newBudget)")
     }
 
@@ -34,8 +57,8 @@ struct TodayView: View {
     @ViewBuilder var running: some View {
         let act = E.activeSections
         if !act.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label2(text: "laufend")
+            VStack(alignment: .leading, spacing: 12) {
+                Label2(text: "Laufende Abschnitte")
                 Flow(spacing: 8) {
                     ForEach(act, id: \.self) { sid in
                         let P = E.homePathFor(sid)
@@ -43,13 +66,13 @@ struct TodayView: View {
                             E.coursesPath = [.path(P.id), .section(sid)]
                             E.tab = .courses
                         } label: {
-                            HStack(spacing: 6) {
-                                Circle().fill(K.path(P.color)).frame(width: 6, height: 6)
-                                Text("\(E.C.section(sid).name) →").font(.mono(12.5))
+                            HStack(spacing: 8) {
+                                Circle().fill(K.path(P.color)).frame(width: 8, height: 8)
+                                Text(E.C.section(sid).name).font(.ui(.callout, .medium))
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(K.surface, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(K.line2))
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(K.surface, in: Capsule())
+                            .overlay(Capsule().stroke(K.line2))
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(K.ink)
@@ -57,6 +80,53 @@ struct TodayView: View {
                 }
             }
         }
+    }
+}
+
+extension Engine {
+    /// Startet eine offene Aufgabe des Tages: Lektion oder die Wiederholungen ihres Lernpfads
+    func startToday(_ t: TodayTask, in b: TodayBranch) {
+        if t.kind == .lesson { startSection(.lesson, section: t.sec ?? "bigo", lesson: t.i) }
+        else { startSession(.review, pathId: b.path.id) }
+    }
+}
+
+/// Die eine Hauptaktion der Startseite: die nächste offene Aufgabe
+struct NextUp: View {
+    @Environment(Engine.self) private var E
+    let branch: TodayBranch
+    let task: TodayTask
+
+    var body: some View {
+        let c = K.path(branch.path.color)
+        let reviews = branch.tasks.filter { $0.kind == .review && !$0.done }.count
+        let (title, meta, action): (String, String, String) = {
+            if task.kind == .review {
+                return (reviews == 1 ? "1 Wiederholung" : "\(reviews) Wiederholungen",
+                        "\(branch.path.name) · etwa \(max(1, (reviews * 20 + 30) / 60)) min",
+                        "Wiederholen")
+            }
+            let s = E.C.section(task.sec ?? ""), i = task.i ?? 0
+            let L = s.lessons[safe: i]
+            return (L?.t ?? s.name, "\(s.name) · Lektion \(i + 1) · \(L?.min ?? 0) min", "Lektion starten")
+        }()
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Als Nächstes").font(.ui(.footnote, .semibold)).foregroundStyle(c)
+                Text(title).font(.ui(.title, .semibold)).tracking(-0.3).foregroundStyle(K.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(meta).font(.ui(.callout)).foregroundStyle(K.muted)
+                if let note = task.note {
+                    Text(note.sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
+                }
+            }
+            Button(action) { Haptic.tap(); E.startToday(task, in: branch) }
+                .kButton(.path(c))
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(K.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(c.opacity(0.35)))
     }
 }
 
@@ -69,7 +139,9 @@ struct GitGraph: View {
         case merge(Int)
     }
 
-    static let H: CGFloat = 52, LW: CGFloat = 18, X0: CGFloat = 10
+    static let LW: CGFloat = 20, X0: CGFloat = 10
+    /// Zeilenhöhe wächst mit der Schriftgröße
+    @ScaledMetric(relativeTo: .body) private var H: CGFloat = 62
 
     var body: some View {
         let B = E.todayPlan()
@@ -86,11 +158,11 @@ struct GitGraph: View {
 
         return HStack(alignment: .top, spacing: 0) {
             canvas(rows: rows, B: B, allDone: allDone, firstOpen: firstOpen)
-                .frame(width: gw, height: CGFloat(rows.count) * Self.H)
+                .frame(width: gw, height: CGFloat(rows.count) * H)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { ri, r in
                     rowView(r, ri: ri, B: B, openTotal: openTotal, allDone: allDone, firstOpen: firstOpen)
-                        .frame(height: Self.H)
+                        .frame(height: H)
                 }
             }
         }
@@ -100,7 +172,7 @@ struct GitGraph: View {
 
     func canvas(rows: [Row], B: [TodayBranch], allDone: Bool, firstOpen: Int?) -> some View {
         Canvas { ctx, _ in
-            let H = Self.H
+            let H = self.H
             func x(_ l: Int) -> CGFloat { Self.X0 + CGFloat(l) * Self.LW }
             func y(_ r: Int) -> CGFloat { CGFloat(r) * H + H / 2 }
             func dot(_ cx: CGFloat, _ cy: CGFloat, _ c: Color, fill: Bool, r: CGFloat = 4.5, dash: Bool = false) {
@@ -152,22 +224,22 @@ struct GitGraph: View {
         switch r {
         case .start:
             line(title: Text(refText("main", K.ink)) + Text(" Tag \(E.day + 1)"),
-                 meta: B.isEmpty ? "nichts zu tun" : "\(B.count) branch\(B.count > 1 ? "es" : "") · \(openTotal) offen")
+                 meta: B.isEmpty ? "Nichts zu tun" : "\(B.count) \(B.count > 1 ? "Branches" : "Branch") · \(openTotal) offen")
         case .end:
             if allDone {
                 line(title: Text("Tag \(E.day + 1) abgeschlossen"),
-                     meta: "alles gemerged" + (E.state.lastStreakDay == E.day ? " · streak \(E.state.streak) d" : ""),
+                     meta: "Alles gemerged" + (E.state.lastStreakDay == E.day ? " · Streak \(E.state.streak) Tage" : ""),
                      status: Text("✓").foregroundStyle(K.ok))
             } else if B.isEmpty {
                 line(title: Text("Nichts fällig"),
-                     meta: E.nextDueIn.map { "nächste wiederholung in \(Fmt.days($0))" } ?? "starte einen abschnitt im tab kurse")
+                     meta: E.nextDueIn.map { "Nächste Wiederholung in \(Fmt.days($0))" } ?? "Starte einen Abschnitt im Tab Kurse")
             } else {
-                line(title: Text("HEAD").font(.mono(13)), meta: "noch \(openTotal) commit\(openTotal > 1 ? "s" : "") bis zum merge")
+                line(title: Text("HEAD").font(.code(.callout)), meta: "Noch \(openTotal) \(openTotal > 1 ? "Commits" : "Commit") bis zum Merge")
             }
         case let .merge(bi):
             let b = B[bi], c = K.path(b.path.color)
-            line(title: (Text("merge ") + Text(refText(b.path.short.lowercased(), c)) + Text(" → main")).font(.mono(13)),
-                 meta: b.done ? "zusammengeführt" : "wartet auf \(b.open) commit\(b.open > 1 ? "s" : "")",
+            line(title: (Text("merge ") + Text(refText(b.path.short.lowercased(), c)) + Text(" → main")).font(.code(.callout)),
+                 meta: b.done ? "Zusammengeführt" : "Wartet auf \(b.open) \(b.open > 1 ? "Commits" : "Commit")",
                  status: b.done ? Text("✓").foregroundStyle(K.ok) : nil, dim: b.done)
         case let .task(bi, t):
             let b = B[bi], c = K.path(b.path.color)
@@ -179,10 +251,9 @@ struct GitGraph: View {
             } else {
                 Button {
                     Haptic.tap()
-                    if t.kind == .lesson { E.startSection(.lesson, section: t.sec ?? "bigo", lesson: t.i) }
-                    else { E.startSession(.review, pathId: b.path.id) }
+                    E.startToday(t, in: b)
                 } label: {
-                    line(title: Text(title), meta: meta, status: Text(ri == firstOpen ? "weiter →" : "→").foregroundStyle(c))
+                    line(title: Text(title), meta: meta, status: Text(Image(systemName: "chevron.right")).foregroundStyle(ri == firstOpen ? c : K.muted))
                 }
                 .buttonStyle(.plain)
             }
@@ -193,31 +264,33 @@ struct GitGraph: View {
         let C = E.C
         if t.kind == .review, let a = t.atom {
             let atom = C.atom(a)
-            return (atom.title, "wiederholung · \(C.section(atom.topic).name.lowercased()) · ~20 s")
+            return (atom.title, "Wiederholung · \(C.section(atom.topic).name)")
         }
-        let s = C.section(t.sec ?? ""), L = s.lessons[safe: t.i ?? 0] ?? Lesson(t: nil, k: "", min: 0)
-        return ("\(Fmt.pad((t.i ?? 0) + 1)) · \(L.t ?? "In Arbeit")",
-                t.locked ? "lektion · \(t.note ?? "")"
-                : "lektion · \(s.name.lowercased()) · " + (t.note ?? "\(L.min) min"))
+        let s = C.section(t.sec ?? ""), i = t.i ?? 0, L = s.lessons[safe: i] ?? Lesson(t: nil, k: "", min: 0)
+        let note = t.note?.sentenceCased
+        return (L.t ?? "In Arbeit",
+                t.locked ? "Lektion \(i + 1) · \(note ?? "")"
+                : "Lektion \(i + 1) · \(s.name) · " + (note ?? "\(L.min) min"))
     }
 
     func refText(_ s: String, _ c: Color) -> AttributedString {
         var a = AttributedString(" \(s) ")
-        a.font = .mono(11.5, .semibold); a.foregroundColor = c
+        a.font = .code(.footnote, .semibold); a.foregroundColor = c
         a.backgroundColor = c.opacity(0.1)
         return a
     }
 
     func line(title: Text, meta: String, status: Text? = nil, dim: Bool = false, faint: Bool = false) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                title.font(.sans(14.5, .medium)).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(faint ? K.faint : dim ? K.muted : K.ink)
-                Text(meta).font(.mono(11.5)).foregroundStyle(K.muted).lineLimit(1)
+            VStack(alignment: .leading, spacing: 3) {
+                title.font(.ui(.body, .medium)).lineLimit(1).truncationMode(.tail)
+                    .foregroundStyle(faint || dim ? K.muted : K.ink)
+                Text(meta).font(.ui(.footnote)).foregroundStyle(K.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let status { status.font(.mono(12)) }
+            if let status { status.font(.ui(.callout, .semibold)) }
         }
+        .padding(.leading, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

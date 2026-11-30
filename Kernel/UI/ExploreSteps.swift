@@ -12,7 +12,7 @@ struct StepHeader: View {
         VStack(alignment: .leading, spacing: 16) {
             Tag2(text: tag, color: color)
             if let t = step.title { H2(t) }
-            if let l = step.lead { Text(l).font(.sans(15)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+            if let l = step.lead { Text(l).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -21,7 +21,7 @@ struct StepHeader: View {
 struct MissPanel: View {
     let text: String
     var body: some View {
-        Text(text).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(K.badSoft, in: RoundedRectangle(cornerRadius: 10))
@@ -41,7 +41,7 @@ struct SortStepView: View {
     var body: some View {
         StepHeader(tag: "entdecken · reihenfolge", step: step, color: color)
         Text(S.sortSolved ? "richtige reihenfolge" : "tippe einen schritt an und verschieb ihn mit den pfeilen")
-            .font(.mono(12)).foregroundStyle(K.muted)
+            .font(.code(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 8) {
             ForEach(Array(S.sortOrder.enumerated()), id: \.element) { pos, item in
                 row(pos: pos, item: item)
@@ -65,13 +65,13 @@ struct SortStepView: View {
                 withAnimation(.easeOut(duration: 0.15)) { S.sortTap(item) }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(pos + 1)").font(.mono(13, .medium)).foregroundStyle(right ? K.ok : wrong ? K.bad : K.muted)
+                    Text("\(pos + 1)").font(.code(.callout, .medium)).foregroundStyle(right ? K.ok : wrong ? K.bad : K.muted)
                         .monospacedDigit().frame(width: 18, alignment: .leading)
-                    Text(items[safe: item]?.text ?? "").font(.sans(15)).foregroundStyle(K.ink)
+                    Text(items[safe: item]?.text ?? "").font(.ui(.body)).foregroundStyle(K.ink)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if right { Text("✓").font(.mono(13, .semibold)).foregroundStyle(K.ok) }
-                    if wrong { Text("✗").font(.mono(13, .semibold)).foregroundStyle(K.bad) }
+                    if right { Text("✓").font(.code(.callout, .semibold)).foregroundStyle(K.ok) }
+                    if wrong { Text("✗").font(.code(.callout, .semibold)).foregroundStyle(K.bad) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -128,7 +128,7 @@ struct MatchStepView: View {
     var body: some View {
         StepHeader(tag: "entdecken · zuordnen", step: step, color: color)
         Text(S.matchSolved ? "alle paare stimmen" : S.matchSel != nil ? "jetzt rechts das passende antippen" : "tippe links an, dann rechts")
-            .font(.mono(12)).foregroundStyle(K.muted)
+            .font(.code(.footnote)).foregroundStyle(K.muted)
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 8) {
                 ForEach(pairs.indices, id: \.self) { l in
@@ -162,11 +162,11 @@ struct MatchStepView: View {
             withAnimation(.easeOut(duration: 0.15)) { action() }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(text).font(.sans(14.5)).foregroundStyle(K.ink)
+                Text(text).font(.ui(.body)).foregroundStyle(K.ink)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let number {
-                    Text("\(number)").font(.mono(11.5, .semibold)).foregroundStyle(K.surface)
+                    Text("\(number)").font(.code(.footnote, .semibold)).foregroundStyle(K.surface)
                         .monospacedDigit()
                         .frame(minWidth: 20, minHeight: 20)
                         .background(done ? K.ok : color, in: Circle())
@@ -233,7 +233,7 @@ struct SubnetStepView: View {
         if let ask = step.subnetAsk {
             if S.subSolved {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("✓ richtig · /\(ask.prefix)").font(.mono(13, .semibold)).foregroundStyle(K.ok)
+                    Text("✓ richtig · /\(ask.prefix)").font(.code(.callout, .semibold)).foregroundStyle(K.ok)
                     if let e = ask.explain { FbText(e) }
                 }
                 .padding(14)
@@ -241,9 +241,9 @@ struct SubnetStepView: View {
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("frage").font(.mono(12)).foregroundStyle(color)
-                    Text(ask.prompt).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                    Text("Stell das Präfix ein und tippe auf „Prüfen“.").font(.sans(13)).foregroundStyle(K.muted)
+                    Text("frage").font(.code(.footnote)).foregroundStyle(color)
+                    Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text("Stell das Präfix ein und tippe auf „Prüfen“.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +264,7 @@ struct SubnetStepView: View {
                             let i = o * 8 + k
                             let isNet = i < net.prefix
                             Text(net.bit(i) ? "1" : "0")
-                                .font(.mono(9.5, .medium))
+                                .font(.diagram(11.5, .medium))
                                 .foregroundStyle(isNet ? K.surface : K.muted)
                                 .frame(maxWidth: .infinity, minHeight: 22)
                                 .background(isNet ? color : K.sunk, in: RoundedRectangle(cornerRadius: 2.5))
@@ -277,7 +277,7 @@ struct SubnetStepView: View {
                 Spacer()
                 Text("\(32 - net.prefix) bit geräte").foregroundStyle(K.muted)
             }
-            .font(.mono(11.5))
+            .font(.code(.footnote))
         }
         .accessibilityElement()
         .accessibilityLabel("\(net.prefix) Bit Netzteil, \(32 - net.prefix) Bit Geräteteil")
@@ -302,7 +302,7 @@ struct SubnetStepView: View {
             Spacer()
             Text("/\(range.upperBound)")
         }
-        .font(.mono(11)).foregroundStyle(K.faint)
+        .font(.code(.footnote)).foregroundStyle(K.muted)
     }
 
     func stepButton(_ icon: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -323,9 +323,9 @@ struct SubnetStepView: View {
 
     func infoRow(_ label: String, _ value: String, strong: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).font(.sans(14)).foregroundStyle(K.muted)
+            Text(label).font(.ui(.body)).foregroundStyle(K.muted)
             Spacer(minLength: 8)
-            Text(value).font(.mono(strong ? 16 : 14, strong ? .semibold : .regular)).foregroundStyle(strong ? color : K.ink)
+            Text(value).font(.code(strong ? .body : .callout, strong ? .semibold : .regular)).foregroundStyle(strong ? color : K.ink)
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -357,9 +357,9 @@ struct TraceStepView: View {
     var body: some View {
         StepHeader(tag: "entdecken · paketweg", step: step, color: color)
         HStack {
-            Text(asking ? "tippe das gerät an" : "folge dem paket").font(.mono(12)).foregroundStyle(K.muted)
+            Text(asking ? "tippe das gerät an" : "folge dem paket").font(.code(.footnote)).foregroundStyle(K.muted)
             Spacer()
-            Text("schritt \(min(S.hop + 1, hops.count))/\(hops.count)").font(.mono(12)).foregroundStyle(K.muted).monospacedDigit()
+            Text("schritt \(min(S.hop + 1, hops.count))/\(hops.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
         NetPlan(nodes: nodes, links: step.links ?? [], color: color,
                 hot: hotLink,
@@ -396,8 +396,8 @@ struct TraceStepView: View {
         HStack(alignment: .top, spacing: 12) {
             if let n { DeviceGlyph(kind: n.kind, color: K.ink, accent: color).frame(width: 54, height: 36) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(n?.label ?? h.at).font(.sans(15, .semibold))
-                Text(Inline.render(h.text)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(n?.label ?? h.at).font(.ui(.body, .semibold))
+                Text(Inline.render(h.text)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
@@ -408,17 +408,17 @@ struct TraceStepView: View {
         if let ask = h.ask {
             if S.hopSolved {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("✓ richtig · \(node(ask.answer)?.label ?? ask.answer)").font(.mono(13, .semibold)).foregroundStyle(K.ok)
-                    if let e = ask.explain { Text(Inline.render(e)).font(.sans(14)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
+                    Text("✓ richtig · \(node(ask.answer)?.label ?? ask.answer)").font(.code(.callout, .semibold)).foregroundStyle(K.ok)
+                    if let e = ask.explain { Text(Inline.render(e)).font(.ui(.body)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true) }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("frage").font(.mono(12)).foregroundStyle(color)
-                    Text(ask.prompt).font(.sans(16, .semibold)).fixedSize(horizontal: false, vertical: true)
-                    Text("Tippe das Gerät im Plan an.").font(.sans(13)).foregroundStyle(K.muted)
+                    Text("frage").font(.code(.footnote)).foregroundStyle(color)
+                    Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text("Tippe das Gerät im Plan an.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)

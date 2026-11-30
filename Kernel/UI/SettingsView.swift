@@ -13,7 +13,7 @@ struct SettingsView: View {
         TabPage {
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow(text: "\(Fmt.int(E.state.xp)) xp gesamt · tagesziel \(Engine.goal) xp")
-                Text("Einstellungen").font(.sans(26, .semibold)).tracking(-0.5)
+                Text("Einstellungen").font(.ui(.largeTitle, .semibold)).tracking(-0.5)
             }
             learnSection
             if !E.C.langs.isEmpty { VStack(alignment: .leading, spacing: 10) {
@@ -26,7 +26,7 @@ struct SettingsView: View {
                             Haptic.tap()
                             langWarn = !E.toggleLang(l.id)
                         } label: {
-                            Text(l.name).font(.mono(13))
+                            Text(l.name).font(.code(.callout))
                                 .foregroundStyle(on ? K.bg : K.ink)
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(on ? K.ink : K.surface, in: RoundedRectangle(cornerRadius: 8))
@@ -36,7 +36,7 @@ struct SettingsView: View {
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                if langWarn { Text("Mindestens eine Sprache muss ausgewählt bleiben.").font(.sans(13)).foregroundStyle(K.bad) }
+                if langWarn { Text("Mindestens eine Sprache muss ausgewählt bleiben.").font(.ui(.callout)).foregroundStyle(K.bad) }
             } }
             if !E.C.sample.isEmpty { VStack(alignment: .leading, spacing: 10) {
                 Label2(text: "vorschau · o-klassen, lektion 02")
@@ -49,8 +49,8 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(tips, id: \.self) { l in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(E.C.langName(l).lowercased()).font(.mono(11.5, .medium)).foregroundStyle(K.muted)
-                                Text(Inline.render(E.C.tips[l] ?? "")).font(.sans(14))
+                                Text(E.C.langName(l).lowercased()).font(.code(.footnote, .medium)).foregroundStyle(K.muted)
+                                Text(Inline.render(E.C.tips[l] ?? "")).font(.ui(.body))
                             }
                         }
                     }
@@ -82,7 +82,7 @@ extension SettingsView {
         let items = SessionModel.showcaseItems(E.C).map(\.item)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Schritttypen ansehen").font(.sans(15, .semibold))
+                Text("Schritttypen ansehen").font(.ui(.body, .semibold))
                 Flow(spacing: 8) {
                     pill("Alle nacheinander") { E.startShowcase() }
                     ForEach(items, id: \.type) { it in pill(it.label) { E.startShowcase(it.type) } }
@@ -94,7 +94,7 @@ extension SettingsView {
 
     private func pill(_ label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptic.tap(); action() } label: {
-            Text(label).font(.mono(13)).foregroundStyle(K.ink)
+            Text(label).font(.code(.callout)).foregroundStyle(K.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(K.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(K.line2))
@@ -106,7 +106,7 @@ extension SettingsView {
     var learnSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label2(text: "lernen")
-            Text("Tagesbudget für Neues").font(.sans(15, .semibold))
+            Text("Tagesbudget für Neues").font(.ui(.body, .semibold))
             Note(text: "So viele neue Konzepte nimmst du dir pro Tag vor. Darüber fragt die App beim Start einer neuen Lektion kurz nach. Üben und Wiederholen zählen nicht.")
             HStack(spacing: 8) {
                 ForEach(Engine.budgetOptions, id: \.self) { n in
@@ -115,7 +115,7 @@ extension SettingsView {
                         Haptic.tap()
                         E.setNewBudget(n)
                     } label: {
-                        Text("\(n)").font(.mono(13))
+                        Text("\(n)").font(.code(.callout))
                             .foregroundStyle(on ? K.bg : K.ink)
                             .frame(minWidth: 28)
                             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -130,8 +130,8 @@ extension SettingsView {
             .opacity(E.demoMode ? 0.5 : 1)
             Toggle(isOn: Binding(get: { E.demoMode }, set: { E.setDemoMode($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Demo-Modus").font(.sans(15, .semibold))
-                    Text("Unbegrenzt neue Lektionen, zum Ausprobieren und Vorführen.").font(.sans(13)).foregroundStyle(K.ink2)
+                    Text("Demo-Modus").font(.ui(.body, .semibold))
+                    Text("Unbegrenzt neue Lektionen, zum Ausprobieren und Vorführen.").font(.ui(.callout)).foregroundStyle(K.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -154,10 +154,10 @@ extension SettingsView {
                     Toggle(isOn: Binding(get: { on }, set: { E.setAddon(a.id, on: $0) })) {
                         VStack(alignment: .leading, spacing: 2) {
                             if a.brand != nil { BrandMark(addon: a, size: 14, color: a.brand.map(K.brand) ?? K.ink) }
-                            Text(a.name).font(.sans(15, .semibold))
+                            Text(a.name).font(.ui(.body, .semibold))
                             Text("\(a.publisher) · ergänzt \(E.C.path(a.path)?.name ?? a.path) · \(a.sections.count) abschnitte")
-                                .font(.mono(11.5)).foregroundStyle(K.muted)
-                            Text(a.desc).font(.sans(13)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
+                                .font(.code(.footnote)).foregroundStyle(K.muted)
+                            Text(a.desc).font(.ui(.callout)).foregroundStyle(K.ink2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .tint(a.brand.map(K.brand) ?? K.path(E.C.path(a.path)?.color ?? "algo"))
@@ -174,17 +174,17 @@ extension SettingsView {
         let C = E.C
         VStack(alignment: .leading, spacing: 10) {
             Label2(text: "inhalte")
-            Text("app \(AppInfo.version)").font(.mono(12)).foregroundStyle(K.muted)
+            Text("app \(AppInfo.version)").font(.code(.footnote)).foregroundStyle(K.muted)
             ForEach(C.sources) { s in
                 Text("\(s.isSample ? "beispielinhalt" : s.id) v\(s.version) · \(s.origin == .bundle ? "aus der app" : "heruntergeladen") · \(s.packs) \(s.packs == 1 ? "paket" : "pakete")")
-                    .font(.mono(12)).foregroundStyle(K.muted)
+                    .font(.code(.footnote)).foregroundStyle(K.muted)
             }
             ForEach(C.rejected.sorted { $0.key < $1.key }, id: \.key) { id, reason in
-                Text("\(id) nicht geladen · \(reason.lowercased())").font(.mono(12)).foregroundStyle(K.bad)
+                Text("\(id) nicht geladen · \(reason.lowercased())").font(.code(.footnote)).foregroundStyle(K.bad)
             }
             HStack(spacing: 6) {
                 Circle().fill(statusColor).frame(width: 6, height: 6)
-                Text(statusText).font(.mono(12)).foregroundStyle(K.muted)
+                Text(statusText).font(.code(.footnote)).foregroundStyle(K.muted)
             }
             HStack(spacing: 10) {
                 Button("Nach Updates suchen") {
@@ -230,7 +230,7 @@ enum Inline {
         for (i, part) in s.components(separatedBy: "`").enumerated() {
             var a = AttributedString(part)
             if i % 2 == 1 {
-                a.font = .mono(13); a.backgroundColor = K.codeBg
+                a.font = .code(.callout); a.backgroundColor = K.codeBg
             }
             out += a
         }
@@ -254,7 +254,7 @@ struct CodeBlock: View {
                         ForEach(list, id: \.self) { l in
                             Button { E.setCodeTab(l) } label: {
                                 VStack(spacing: 6) {
-                                    Text(E.C.langName(l)).font(.mono(12)).foregroundStyle(l == act ? K.ink : K.muted)
+                                    Text(E.C.langName(l)).font(.code(.footnote)).foregroundStyle(l == act ? K.ink : K.muted)
                                     Rectangle().fill(l == act ? K.ink : .clear).frame(height: 2)
                                 }
                                 .padding(.horizontal, 10).padding(.top, 6)
@@ -268,7 +268,7 @@ struct CodeBlock: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(Highlight.render(code[act] ?? ""))
-                    .font(.mono(13)).lineSpacing(5)
+                    .font(.code(.callout)).lineSpacing(5)
                     .padding(.vertical, 14).padding(.horizontal, 16)
                     .fixedSize(horizontal: true, vertical: false)
             }
