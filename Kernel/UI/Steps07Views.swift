@@ -130,8 +130,8 @@ struct FillStepView: View {
     var body: some View {
         let F = S.fillS
         StepHeader(tag: "entdecken · code-lücke", step: step, color: color)
-        Text(F.solved ? "alle lücken stimmen" : "tippe eine kachel für die markierte lücke")
-            .font(.code(.footnote)).foregroundStyle(K.muted)
+        Text((F.solved ? "alle lücken stimmen" : "tippe eine kachel für die markierte lücke").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         CodeFrame(lang: step.lang) { w in
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, parts in
@@ -224,8 +224,8 @@ struct BuglineStepView: View {
         let B = S.bugS
         let lines = Steps07.lines(step.code)
         StepHeader(tag: "entdecken · fehler finden", step: step, color: color)
-        Text(B.solved ? "fehler gefunden" : "tippe die fehlerhafte zeile an")
-            .font(.code(.footnote)).foregroundStyle(K.muted)
+        Text((B.solved ? "fehler gefunden" : "tippe die fehlerhafte zeile an").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         CodeFrame(lang: step.lang) { w in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
@@ -306,7 +306,7 @@ struct StepperStepView: View {
         HStack {
             Text(T.frameClear(step) ? "geh weiter mit „nächster schritt“" : "welcher wert kommt heraus?").font(.code(.footnote)).foregroundStyle(K.muted)
             Spacer()
-            Text("schritt \(T.frame + 1)/\(frames.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
+            Text(("schritt \(T.frame + 1)/\(frames.count)").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
         if !lines.isEmpty {
             CodeFrame(lang: step.lang) { w in
@@ -381,9 +381,9 @@ struct StepperStepView: View {
     /// Aufrufstapel, oberstes oben
     func stack(_ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("stapel").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text(("stapel").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             if items.isEmpty {
-                Text("leer").font(.code(.footnote)).foregroundStyle(K.muted)
+                Text(("leer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             }
             ForEach(Array(items.enumerated().reversed()), id: \.offset) { k, it in
                 Text(it).font(.code(.footnote, k == items.count - 1 ? .semibold : .regular)).foregroundStyle(K.ink)
@@ -405,7 +405,7 @@ struct StepperStepView: View {
         let T = S.stepS
         let done = T.answered.contains(T.frame)
         VStack(alignment: .leading, spacing: 10) {
-            Text("frage").font(.code(.footnote)).foregroundStyle(color)
+            Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
             Text("Welchen Wert hat \(a.variable) jetzt?").font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
             Flow(spacing: 8) {
                 ForEach(a.options, id: \.self) { o in
@@ -595,7 +595,7 @@ struct GitgraphStepView: View {
         .transition(.opacity)
         CommandBlock(commands: step.commands ?? [])
         if !options.isEmpty {
-            Text(G.solved ? "richtig vorhergesagt" : "welcher graph entsteht? wähle eine karte").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text((G.solved ? "richtig vorhergesagt" : "welcher graph entsteht? wähle eine karte").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             VStack(spacing: 10) {
                 ForEach(Array(G.order.enumerated()), id: \.element) { k, id in
                     if let o = options.first(where: { $0.id == id }) { card(k, o) }
@@ -618,7 +618,7 @@ struct GitgraphStepView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("option \(letter)").font(.code(.footnote, .medium)).foregroundStyle(K.muted)
+                    Text(("option \(letter)").sentenceCased).font(.ui(.footnote, .medium)).foregroundStyle(K.muted)
                     Spacer()
                     if right { Mark(ok: true) }
                     if wrong { Mark(ok: false) }
@@ -667,8 +667,8 @@ struct SequenceStepView: View {
     var body: some View {
         let Q = S.seqS
         StepHeader(tag: "entdecken · ablaufdiagramm", step: step, color: color)
-        Text(Q.solved ? "richtige reihenfolge" : "tippe die nachrichten in der richtigen reihenfolge an")
-            .font(.code(.footnote)).foregroundStyle(K.muted)
+        Text((Q.solved ? "richtige reihenfolge" : "tippe die nachrichten in der richtigen reihenfolge an").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 ForEach(actors, id: \.id) { a in
@@ -693,7 +693,7 @@ struct SequenceStepView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(K.line))
         if let miss = Q.missText, !Q.solved { MissPanel(text: miss + " Die übrigen liegen wieder im Vorrat.") }
         if !Q.pool.isEmpty {
-            Text("vorrat").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text(("vorrat").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             Flow(spacing: 8) {
                 ForEach(Q.pool, id: \.self) { id in
                     if let m = message(id) { tile(m) }
@@ -737,7 +737,7 @@ struct SequenceStepView: View {
                 lifelines
                 HStack(spacing: 8) {
                     Text("\(i + 1)").font(.code(.footnote, .medium)).foregroundStyle(wrongFrom ? K.bad : K.muted).monospacedDigit()
-                    Text("freier platz").font(.code(.footnote)).foregroundStyle(K.muted)
+                    Text(("freier platz").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)

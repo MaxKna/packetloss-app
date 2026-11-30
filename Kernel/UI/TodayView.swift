@@ -8,7 +8,7 @@ struct TodayView: View {
         let B = E.todayPlan()
         let open = B.flatMap { b in b.tasks.filter { !$0.done && !$0.locked }.map { (branch: b, task: $0) } }
         TabPage {
-            header(B, open: open.map(\.task))
+            header(B, open: open.map { $0.task })
             if let next = open.first { NextUp(branch: next.branch, task: next.task) }
             if !B.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -137,7 +137,11 @@ struct GitGraph: View {
         case start, end
         case task(Int, TodayTask)
         case merge(Int)
+        /// Weitere offene Wiederholungen eines Branches, zusammengefasst
+        case more(Int, Int)
     }
+    /// So viele offene Wiederholungen je Branch zeigt der Graph einzeln
+    static let maxReviews = 3
 
     static let LW: CGFloat = 20, X0: CGFloat = 10
     /// Zeilenhöhe wächst mit der Schriftgröße
@@ -147,7 +151,20 @@ struct GitGraph: View {
         let B = E.todayPlan()
         var rows: [Row] = [.start]
         for (bi, b) in B.enumerated() {
-            for t in b.tasks { rows.append(.task(bi, t)) }
+            // Erledigtes und Lektionen einzeln, offene Wiederholungen nur die ersten paar
+            let openReviews = b.tasks.filter { $0.kind == .review && !$0.done }
+            let hidden = max(0, openReviews.count - Self.maxReviews)
+            var shown = 0
+            for t in b.tasks {
+                if t.kind == .review && !t.done {
+                    shown += 1
+                    if shown > Self.maxReviews { continue }
+                    rows.append(.task(bi, t))
+                    if shown == Self.maxReviews && hidden > 0 { rows.append(.more(bi, hidden)) }
+                } else {
+                    rows.append(.task(bi, t))
+                }
+            }
             rows.append(.merge(bi))
         }
         rows.append(.end)
@@ -205,6 +222,11 @@ struct GitGraph: View {
                         dot(x(0), cy, K.ink, fill: false, r: 6)
                         ctx.fill(Path(ellipseIn: CGRect(x: x(0) - 2.5, y: cy - 2.5, width: 5, height: 5)), with: .color(K.ink))
                     } else { dot(x(0), cy, K.faint, fill: false, r: 6, dash: true) }
+                case let .more(bi, _):
+                    let c = K.path(B[bi].path.color), cx = x(bi + 1)
+                    for k in -1...1 {
+                        ctx.fill(Path(ellipseIn: CGRect(x: cx - 1.5, y: cy + CGFloat(k) * 6 - 1.5, width: 3, height: 3)), with: .color(c))
+                    }
                 case let .task(bi, t):
                     let c = K.path(B[bi].path.color), cx = x(bi + 1)
                     if ri == firstOpen {
@@ -241,6 +263,17 @@ struct GitGraph: View {
             line(title: (Text("merge ") + Text(refText(b.path.short.lowercased(), c)) + Text(" → main")).font(.code(.callout)),
                  meta: b.done ? "Zusammengeführt" : "Wartet auf \(b.open) \(b.open > 1 ? "Commits" : "Commit")",
                  status: b.done ? Text("✓").foregroundStyle(K.ok) : nil, dim: b.done)
+        case let .more(bi, n):
+            let b = B[bi]
+            Button {
+                Haptic.tap()
+                E.startSession(.review, pathId: b.path.id)
+            } label: {
+                line(title: Text(n == 1 ? "1 weitere Wiederholung" : "\(n) weitere Wiederholungen"),
+                     meta: "Kommen alle mit „Wiederholen“ dran",
+                     status: Text(Image(systemName: "chevron.right")).foregroundStyle(K.muted), dim: true)
+            }
+            .buttonStyle(.plain)
         case let .task(bi, t):
             let b = B[bi], c = K.path(b.path.color)
             let (title, meta) = describe(t)

@@ -17,6 +17,7 @@ struct MemoryView: View {
                 Stat(value: E.mem.count, label: "In Wiederholung")
                 Stat(value: safe, label: "Sicher gelernt", color: safe > 0 ? K.ok : K.ink)
             }
+            .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     Label2(text: "Aktivität")
@@ -75,7 +76,7 @@ struct Stat: View {
             Text(label).font(.ui(.footnote)).foregroundStyle(K.muted).lineLimit(2).minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(K.surface, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(K.line))
         .accessibilityElement(children: .combine)
@@ -97,11 +98,13 @@ struct SectionAtoms: View {
                     ForEach(atoms, id: \.self) { aid in AtomRow(aid: aid) }
                 }
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(E.C.section(sid).name).font(.ui(.body, .medium)).foregroundStyle(K.ink)
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(E.C.section(sid).name).font(.ui(.body, .medium)).foregroundStyle(K.ink)
+                        Text(atoms.count == 1 ? "1 Konzept" : "\(atoms.count) Konzepte").font(.ui(.footnote)).foregroundStyle(K.muted)
+                    }
                     Spacer(minLength: 8)
                     if due > 0 { DueBadge(text: "\(due) fällig") }
-                    Text("\(atoms.count)").font(.ui(.callout)).foregroundStyle(K.muted).monospacedDigit()
                 }
                 .frame(minHeight: 44)
                 .accessibilityElement(children: .ignore)

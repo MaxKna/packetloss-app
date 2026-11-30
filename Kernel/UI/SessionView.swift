@@ -937,9 +937,9 @@ struct PlacementResults: View {
                     Text(E.C.course[i].t ?? "").font(.ui(.body))
                     Spacer()
                     switch r[safe: i] {
-                    case "known": Text("bekannt").font(.code(.footnote)).foregroundStyle(K.ok)
-                    case "partial": Text("kürzer").font(.code(.footnote)).foregroundStyle(K.warn)
-                    default: Text("neu").font(.code(.footnote)).foregroundStyle(K.muted)
+                    case "known": Text(("bekannt").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.ok)
+                    case "partial": Text(("kürzer").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.warn)
+                    default: Text(("neu").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
                     }
                 }
                 .padding(.vertical, 10)

@@ -40,8 +40,8 @@ struct SortStepView: View {
 
     var body: some View {
         StepHeader(tag: "entdecken · reihenfolge", step: step, color: color)
-        Text(S.sortSolved ? "richtige reihenfolge" : "tippe einen schritt an und verschieb ihn mit den pfeilen")
-            .font(.code(.footnote)).foregroundStyle(K.muted)
+        Text((S.sortSolved ? "richtige reihenfolge" : "tippe einen schritt an und verschieb ihn mit den pfeilen").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         VStack(spacing: 8) {
             ForEach(Array(S.sortOrder.enumerated()), id: \.element) { pos, item in
                 row(pos: pos, item: item)
@@ -127,8 +127,8 @@ struct MatchStepView: View {
 
     var body: some View {
         StepHeader(tag: "entdecken · zuordnen", step: step, color: color)
-        Text(S.matchSolved ? "alle paare stimmen" : S.matchSel != nil ? "jetzt rechts das passende antippen" : "tippe links an, dann rechts")
-            .font(.code(.footnote)).foregroundStyle(K.muted)
+        Text((S.matchSolved ? "alle paare stimmen" : S.matchSel != nil ? "jetzt rechts das passende antippen" : "tippe links an, dann rechts").sentenceCased)
+            .font(.ui(.footnote)).foregroundStyle(K.muted)
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 8) {
                 ForEach(pairs.indices, id: \.self) { l in
@@ -241,7 +241,7 @@ struct SubnetStepView: View {
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("frage").font(.code(.footnote)).foregroundStyle(color)
+                    Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
                     Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text("Stell das Präfix ein und tippe auf „Prüfen“.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }
@@ -357,9 +357,9 @@ struct TraceStepView: View {
     var body: some View {
         StepHeader(tag: "entdecken · paketweg", step: step, color: color)
         HStack {
-            Text(asking ? "tippe das gerät an" : "folge dem paket").font(.code(.footnote)).foregroundStyle(K.muted)
+            Text((asking ? "tippe das gerät an" : "folge dem paket").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted)
             Spacer()
-            Text("schritt \(min(S.hop + 1, hops.count))/\(hops.count)").font(.code(.footnote)).foregroundStyle(K.muted).monospacedDigit()
+            Text(("schritt \(min(S.hop + 1, hops.count))/\(hops.count)").sentenceCased).font(.ui(.footnote)).foregroundStyle(K.muted).monospacedDigit()
         }
         NetPlan(nodes: nodes, links: step.links ?? [], color: color,
                 hot: hotLink,
@@ -416,7 +416,7 @@ struct TraceStepView: View {
                 .background(K.okSoft, in: RoundedRectangle(cornerRadius: 10))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("frage").font(.code(.footnote)).foregroundStyle(color)
+                    Text(("frage").sentenceCased).font(.ui(.footnote)).foregroundStyle(color)
                     Text(ask.prompt).font(.ui(.headline, .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text("Tippe das Gerät im Plan an.").font(.ui(.callout)).foregroundStyle(K.muted)
                 }
