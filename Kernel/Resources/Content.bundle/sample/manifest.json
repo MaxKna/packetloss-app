@@ -2,8 +2,8 @@
  "format": 2,
  "id": "sample",
  "sample": true,
- "version": 3,
- "minApp": "0.7.0",
+ "version": 4,
+ "minApp": "0.8.0",
  "paths": [
   {
    "id": "demo",
@@ -25,11 +25,12 @@
    "level": "Basic",
    "prereq": [],
    "art": "tree",
-   "desc": "Drei kurze Lektionen, die das Inhaltsformat zeigen.",
+   "desc": "Vier kurze Lektionen, die das Inhaltsformat zeigen.",
    "learn": [
     "Wie eine Lektion abläuft",
     "Reihenfolgen, Zuordnungen, Subnetze und Paketwege",
-    "Code-Lücken, Fehlerzeilen, Git-Graphen, Abläufe und Schätzungen"
+    "Code-Lücken, Fehlerzeilen, Git-Graphen, Abläufe und Schätzungen",
+    "Kategorien, Terminal, Paketköpfe und Simulationen"
    ],
    "lessons": [
     {
@@ -46,6 +47,11 @@
      "t": "Code, Git und Abläufe",
      "k": "entdecken",
      "min": 8
+    },
+    {
+     "t": "Netze untersuchen",
+     "k": "entdecken",
+     "min": 8
     }
    ]
   }
@@ -54,7 +60,7 @@
   {
    "section": "demo",
    "file": "demo.json",
-   "version": 3
+   "version": 4
   }
  ]
 }

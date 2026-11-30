@@ -5,6 +5,14 @@ Inhalte haben eigene Versionen (Tags `content-vN`) und stehen nicht hier.
 
 ## [Unveröffentlicht]
 
+## [0.8.0] – 2026-11-30
+
+### Hinzugefügt
+- Vier neue Lektionsschritte zum Erkunden (nicht bewertet, beliebig viele Versuche, ab Fortgeschritten überspringbar): `buckets` (Elemente in zwei bis vier Kategorien einsortieren), `terminal` (Mini-Terminal: Befehl für Befehl ein Problem untersuchen, falsche Befehle zeigen ihre Ausgabe), `packet` (Paket zerlegen: im Raster eines Paketkopfs das passende Feld antippen, optional mit verdeckten Namen) und `sim` (Simulation: Regler verstellen, Messwerte und Balken beobachten, eine Frage dazu beantworten). Das Terminal ist auch im hellen Modus dunkel; die Balken bewegen sich bei „Bewegung reduzieren“ ohne Animation. Nach zwei Fehlversuchen (bei `terminal` und `packet` je Teilaufgabe) gibt es „Lösung zeigen“. Ungültige Schritte überspringt die App. Inhalte damit brauchen `minApp` 0.8.0.
+- Rundgang im Demo-Modus mit den vier neuen Typen (Kategorien, Terminal, Paket zerlegen, Simulation).
+- Beispielinhalt: vierte Lektion „Netze untersuchen“ mit je einem Schritt der neuen Typen und einer Abfrage zur TTL.
+- Unit-Tests für die Logik der neuen Schritte und einen Durchlauf durch die Beispiel-Lektion.
+
 ## [0.7.0] – 2026-11-30
 
 ### Hinzugefügt
